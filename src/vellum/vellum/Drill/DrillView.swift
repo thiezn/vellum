@@ -13,6 +13,8 @@ struct DrillView: View {
     @State private var model: DrillModel
     @State private var medium = Medium.pencil
     @State private var showsNames = true
+    /// Drawings waiting to be photographed.
+    @State private var capture: [CaptureSubject] = []
     @Environment(\.modelContext) private var context
     /// Text beside the sheet on a wide screen, below it on a tall one.
     @State private var isWide = false
@@ -59,13 +61,15 @@ struct DrillView: View {
         .task(id: model.item) {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "play") { model.play() }
+            if UserDefaults.standard.string(forKey: "capture") != nil { capture = subjects([model.item.seed]) }
             #endif
             await model.prepare()
         }
         .onDisappear { model.stop() }
         .sheet(isPresented: Binding { model.finished != nil } set: { if !$0 { model.finished = nil } }) {
-            if let f = model.finished { Verdict(drill: model.item.drill, seconds: f.seconds, count: f.seeds.count) { record(f, $0) } }
+            if let f = model.finished { Verdict(drill: model.item.drill, seconds: f.seconds, count: f.seeds.count) { record(f, $0, photographs: $1) } }
         }
+        .sheet(isPresented: Binding { !capture.isEmpty } set: { if !$0 { capture = [] } }) { CaptureView(capture) }
     }
 
     // MARK: Sheet
@@ -240,6 +244,7 @@ struct DrillView: View {
                         Button("Timed set: \(drill.count) in \(drill.minutes) minutes", systemImage: "timer") { model.startSet() }.buttonStyle(.glassProminent)
                     }
                     Button("I have drawn this one", systemImage: "checkmark") { model.finish() }.buttonStyle(.glass)
+                    Button("Photograph my drawing", systemImage: "camera") { capture = subjects([model.item.seed]) }.buttonStyle(.glass)
                 }
             }
         }
@@ -266,10 +271,20 @@ struct DrillView: View {
         }
     }
 
-    private func record(_ f: (seconds: Double, seeds: [UInt64]), _ feeling: Feeling) {
+    /// One page for every drawing, each with its own scene.
+    private func subjects(_ seeds: [UInt64]) -> [CaptureSubject] {
+        let i = model.item
+        return seeds.map { CaptureSubject(title: i.title, drillID: i.drill.id, seed: $0, scene: i.scene ?? Generator.scene(i.drill, seed: $0)) }
+    }
+
+    private func record(_ f: (seconds: Double, seeds: [UInt64]), _ feeling: Feeling, photographs: Bool) {
         // Own drills count for the lesson they came from.
         context.insert(PracticeRecord(drillID: model.item.drill.id, seeds: f.seeds, seconds: f.seconds, feeling: feeling.rawValue))
         model.finished = nil
+        guard photographs else { return }
+        // The sheet with the question has to be gone before the next one can come.
+        let next = subjects(f.seeds)
+        Task { try? await Task.sleep(for: .milliseconds(600)); capture = next }
     }
 }
 
@@ -278,7 +293,8 @@ private struct Verdict: View {
     let drill: Drill
     let seconds: Double
     let count: Int
-    let choose: (Feeling) -> Void
+    let choose: (Feeling, Bool) -> Void
+    @AppStorage("photographsAfterDrill") private var photographs = true
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -288,10 +304,11 @@ private struct Verdict: View {
             Text("How did it feel?").font(.headline)
             HStack(spacing: 12) {
                 ForEach(Feeling.allCases, id: \.self) { f in
-                    Button(f.title) { choose(f) }.buttonStyle(.glass).controlSize(.large)
+                    Button(f.title) { choose(f, photographs) }.buttonStyle(.glass).controlSize(.large)
                 }
             }
             Text("Hard brings this drill back soon. The others open the next step.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Toggle(count == 1 ? "Then photograph it for my journal" : "Then photograph them for my journal", isOn: $photographs).frame(maxWidth: 330)
             Button("Do not record", role: .cancel) { dismiss() }.buttonStyle(.plain).foregroundStyle(.secondary).font(.subheadline)
         }
         .padding(28)

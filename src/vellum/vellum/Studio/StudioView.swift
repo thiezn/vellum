@@ -12,6 +12,8 @@ struct StudioView: View {
     @Query(sort: \PlateRecord.created, order: .reverse) private var plates: [PlateRecord]
     @Query(sort: \OwnDrill.created, order: .reverse) private var own: [OwnDrill]
     @Query private var records: [PracticeRecord]
+    @Query(sort: \JournalEntry.created, order: .reverse) private var entries: [JournalEntry]
+    @State private var isAdding = false
     @Environment(\.modelContext) private var context
     @Environment(\.horizontalSizeClass) private var width
 
@@ -34,6 +36,7 @@ struct StudioView: View {
         case "concept": return [.concept(id)]
         case "drill": return Course.drill(id).map { [.drill(DrillItem($0, seed: UInt64(max(UserDefaults.standard.integer(forKey: "seed"), 1))))] } ?? []
         case "mix": return [.mix]
+        case "journal": return [.journal]
         case "compare": return [.compare("lab." + id)]
         default: return []
         }
@@ -48,6 +51,7 @@ struct StudioView: View {
                         HStack(spacing: 20) { suggestion; mix.frame(width: 270) }.frame(height: 280)
                     }
                     topics
+                    journal
                     labs
                     if !own.isEmpty { ownDrills }
                     plateSection
@@ -63,7 +67,11 @@ struct StudioView: View {
             #endif
             .toolbar { ToolbarItem { Button("Credits", systemImage: "info.circle") { showsCredits = true } } }
             .sheet(isPresented: $showsCredits) { CreditsView() }
+            .sheet(isPresented: $isAdding) { CaptureView([.free]) }
             .navigationDestination(for: Route.self) { $0.destination }
+            #if DEBUG
+            .onChange(of: entries.count) { _, n in if n == 11, UserDefaults.standard.string(forKey: "open") == "entry", let e = entries.first(where: { !$0.note.isEmpty }) { path = [.entry(e)] } }
+            #endif
         }
     }
 
@@ -142,6 +150,25 @@ struct StudioView: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                 }
+            }
+        }
+    }
+
+    // MARK: Journal
+
+    private var journal: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Journal").font(.studioSection)
+                    Text(entries.isEmpty ? "Photograph what you draw. The app straightens the page and keeps it with its exercise." : entries.count == 1 ? "1 drawing" : "\(entries.count) drawings").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Add a drawing", systemImage: "camera") { isAdding = true }.buttonStyle(.glass)
+                if !entries.isEmpty { NavigationLink("Open", value: Route.journal).buttonStyle(.glass) }
+            }
+            if !entries.isEmpty {
+                ScrollView(.horizontal) { LazyHStack(alignment: .top, spacing: 16) { ForEach(entries.prefix(12)) { EntryCard(entry: $0).frame(width: 140) } }.padding(.vertical, 6) }.scrollIndicators(.hidden).scrollClipDisabled()
             }
         }
     }

@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Every place in the studio that can be opened.
 enum Route: Hashable {
-    case topic(String), concept(String), drill(DrillItem), mix, lab(LabStarter), plate(PlateRecord), compare(String)
+    case topic(String), concept(String), drill(DrillItem), mix, lab(LabStarter), plate(PlateRecord), compare(String), journal, entry(JournalEntry)
 
     @ViewBuilder var destination: some View {
         switch self {
@@ -14,6 +14,8 @@ enum Route: Hashable {
         case .mix: MixView()
         case .lab(let s): LabView(starter: s)
         case .plate(let p): PlateView(record: p)
+        case .journal: JournalView()
+        case .entry(let e): EntryView(entry: e)
         case .compare(let group): CompareView(group: group)
         }
     }

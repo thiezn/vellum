@@ -56,11 +56,17 @@ struct DrillPreview: View {
     }
 
     @concurrent private static func make(_ d: Drill, _ seed: UInt64) async -> (strokes: [Stroke], aspect: Double) {
-        let scene = Generator.scene(d, seed: seed), builder = StageBuilder(scene, quality: .quick)
+        let scene = Generator.scene(d, seed: seed)
+        return (finished(d, scene), scene.camera.frame.aspect)
+    }
+
+    /// The last step of a drill with its construction under it.
+    nonisolated static func finished(_ d: Drill, _ scene: SceneSpec) -> [Stroke] {
+        let builder = StageBuilder(scene, quality: .quick)
         let last = d.stages[d.stages.count - 1]
         // Construction faintly under the last step, as on a real sheet.
         let under = d.stages.dropLast().filter(\.staysOnSheet).flatMap { k in builder.stage(k).strokes.map { s in var t = s; t.strength *= k == .contour ? 0.8 : 0.4; return t } }
-        return ((last == .thumbnails || last == .formats ? [] : under) + builder.stage(last).strokes, scene.camera.frame.aspect)
+        return (last == .thumbnails || last == .formats ? [] : under) + builder.stage(last).strokes
     }
 }
 

@@ -27,6 +27,7 @@ let package = Package(
         .testTarget(name: "SceneCoreTests", dependencies: ["Geometry", "Figure", "SceneCore"], swiftSettings: strict),
         .testTarget(name: "StageEngineTests", dependencies: ["Geometry", "Figure", "SceneCore", "StageEngine"], swiftSettings: strict),
         .testTarget(name: "InteractionTests", dependencies: ["Geometry", "Figure", "SceneCore", "StageEngine", "Interaction"], swiftSettings: strict),
+        .testTarget(name: "JournalTests", dependencies: ["Geometry", "SceneCore", "StageEngine", "Journal"], swiftSettings: strict),
         .testTarget(name: "RendererTests", dependencies: ["Geometry", "Figure", "SceneCore", "StageEngine", "Renderer"], swiftSettings: strict),
     ],
     swiftLanguageModes: [.v6]

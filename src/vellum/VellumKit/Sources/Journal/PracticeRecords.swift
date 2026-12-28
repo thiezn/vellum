@@ -41,5 +41,5 @@ import SwiftData
 
 /// Everything the app stores.
 public enum JournalSchema {
-    public static let models: [any PersistentModel.Type] = [PlateRecord.self, PracticeRecord.self, OwnDrill.self]
+    public static let models: [any PersistentModel.Type] = [PlateRecord.self, PracticeRecord.self, OwnDrill.self, JournalEntry.self, PlaceName.self]
 }

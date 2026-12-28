@@ -1,7 +1,7 @@
 # Vellum: progress
 
 ## Now
-M5 Journal.
+M6 AR overlay.
 
 ## Done
 - Gate: Xcode MCP server read, built and searched docs; git push verified (2026-12-28).
@@ -23,7 +23,12 @@ M5 Journal.
   - Looked at on iPhone, iPad (portrait) and Mac. Dragging was tested through `LabInteraction`, not by hand.
   - Measured on an M1 Max: a drag step 5 ms, skinning 1.4 ms, a body slider step about 22 ms, the first figure scene after launch about 0.1 s.
 
+- **M5 Journal** (2026-12-28). `Journal` finds the page in a photo (Vision's document and rectangle detectors and an own one, judged by whether the paper is lighter than its surroundings, then every edge is snapped to the real paper edge), straightens it to its true proportions, evens out the lamp light and stores page, photo, corners, exercise snapshot, date, note and, only when asked, the place. The app has a capture sheet (camera, Photos, files, drop, Import from iPhone on the Mac) with a corner editor and loupe, a journal by time, exercise and place, a page beside its exercise, crop again, draw again, and time-lapse videos to share. A drill or timed set can go straight to the camera.
+  - Accepted: `JournalTests` (11): corners within 0.25% of the picture at four camera angles, proportions of A4 within 1.2% from five, paper even within 5% and a mid tone in its place after evening the light, places, video length, size and content, storage.
+  - Looked at on iPhone, iPad and Mac with made-up photos (`-sampleJournal YES`, in memory only).
+
 ## How to look at things
+- Journal: `-sampleJournal YES -open journal:x -order exercises | places`, `-film YES -play YES`, `-open entry -entryShows Both`; capture: `-open drill:form.box.2 -capture corners | page`.
 - Figures: `-open lab:figure | lab:hand | lab:head -panel figure -body YES`, `-open drill:figure.anatomy.1 -mode steps -stage 3.99 -tapX 0.37 -tapY 0.35`. `vellum-render figure-stages <folder> <bodies|hands|heads> <body> <yaw> <pose>` renders all steps.
 - `Tools/kit.sh run vellum-render drill <folder> <seed> form.box.2 light.shadows.1` renders every step of a drill.
 - Course launch arguments: `-open topic:form | concept:form.box | drill:form.box.2 | mix | compare:solids`, `-seed 4 -mode <subject|steps|check> -stage 1.99 -play YES -set YES -finish YES`, and `-open lab:solids -panel frame -keep YES`.
@@ -40,6 +45,7 @@ See the milestones in `PLAN.md`.
 - In the first session the Xcode MCP tools were not registered with Claude Code although the server was healthy. `Tools/xcode-mcp.py` talks to the same server (`xcrun mcpbridge`).
 - `swift build` cannot find the Metal compiler unless `TOOLCHAINS` names the Metal toolchain. `Tools/check.sh` uses `xcodebuild`, which does not have this problem.
 
+- The camera, location prompt, and Import from iPhone have not been tried on real devices. Page finding was tested with made-up photos only.
 - Frame rate and touch gestures have not been measured on a real iPhone or iPad yet, only in the simulator, in unit tests and on an M1 Max.
 
 - Mac: Xcode's preview host stopped launching the app on this Mac (launch timeout), probably because of an earlier ad hoc signed copy that shared its container, or a system prompt that waits on screen. Do not launch the `Tools/check.sh` build by hand; use a copy with its own bundle identifier (see above).
@@ -51,6 +57,10 @@ See the milestones in `PLAN.md`.
 - Tiny stray lines can remain near the corner of a seam in `form.joined` drawings.
 
 ## Decisions
+- 2026-12-28: the place of a drawing is off until the learner switches it on. The journal and its photos stay on the device; the map and the first name of a place come from Apple Maps, which then sees the coordinates of that place.
+- 2026-12-28: the Mac app may now open network connections (for that map) and write files that the user picks (for exports).
+- 2026-12-28: evening the light fits one smooth surface to the bare paper instead of a local threshold, so large shaded areas keep their value.
+- 2026-12-28: the original photo is kept beside the page, so that it can be cropped again.
 - 2026-12-28: bodies are skinned on the CPU for drawing and tracing, because the drawing needs the vertices there. `BodySkinner` does the same in Metal for the cloth in M8; a test compares the two.
 - 2026-12-28: a figure uses a coarse mesh while it moves and the smooth one when it is still.
 - 2026-12-28: children appear only as `Mannequin`, a jointed doll with head-unit proportions. The detailed body starts at a young adult.

@@ -19,6 +19,7 @@ struct PlateView: View {
     @State private var shaded: CGImage?
     @State private var problem: String?
     @State private var isRenaming = false
+    @State private var isCapturing = false
     @State private var name = ""
     @Environment(\.horizontalSizeClass) private var width
 
@@ -36,8 +37,10 @@ struct PlateView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
+            ToolbarItem { Button("Photograph my drawing", systemImage: "camera") { isCapturing = true } }
             ToolbarItem { Button("Rename", systemImage: "character.cursor.ibeam") { name = record.title; isRenaming = true } }
         }
+        .sheet(isPresented: $isCapturing) { CaptureView([CaptureSubject(title: record.title, scene: record.scene)]) }
         .alert("Rename plate", isPresented: $isRenaming) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
