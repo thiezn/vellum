@@ -171,20 +171,31 @@ struct MaterialRow: View {
         let current = model.selectedForm?.material ?? model.spec.environment.ground
         VStack(alignment: .leading, spacing: 6) {
             Text(model.selectedForm == nil ? "Ground: \(current.name)" : "Material: \(current.name)").font(.subheadline)
-            HStack(spacing: 7) {
-                ForEach(MaterialSpec.presets, id: \.name) { m in
-                    Button { model.setMaterial(m) } label: {
-                        Circle().fill(Color(.sRGBLinear, red: m.albedo.x, green: m.albedo.y, blue: m.albedo.z))
-                            .overlay { if m.gloss > 0 { Circle().fill(.white).frame(width: 8, height: 6).blur(radius: 1).offset(x: -5, y: -7) } }
-                            .overlay { Circle().stroke(m.name == current.name ? Theme.sanguine : Theme.ink.opacity(0.3), lineWidth: m.name == current.name ? 3 : 1) }
-                            .frame(width: 29, height: 29)
-                            .contentShape(.circle)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(m.name)
-                    .accessibilityAddTraits(m.name == current.name ? .isSelected : [])
-                    .help(m.name)
+            Swatches(materials: MaterialSpec.presets, current: current) { model.setMaterial($0) }
+        }
+    }
+}
+
+/// Materials to pick from, as small discs.
+struct Swatches: View {
+    let materials: [MaterialSpec], current: MaterialSpec
+    let pick: (MaterialSpec) -> Void
+    static func colour(_ m: MaterialSpec) -> Color { Color(.sRGBLinear, red: m.albedo.x, green: m.albedo.y, blue: m.albedo.z) }
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ForEach(materials, id: \.name) { m in
+                Button { pick(m) } label: {
+                    Circle().fill(Self.colour(m))
+                        .overlay { if m.gloss > 0 { Circle().fill(.white).frame(width: 8, height: 6).blur(radius: 1).offset(x: -5, y: -7) } }
+                        .overlay { Circle().stroke(m.name == current.name ? Theme.sanguine : Theme.ink.opacity(0.3), lineWidth: m.name == current.name ? 3 : 1) }
+                        .frame(width: 29, height: 29)
+                        .contentShape(.circle)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(m.name)
+                .accessibilityAddTraits(m.name == current.name ? .isSelected : [])
+                .help(m.name)
             }
         }
     }

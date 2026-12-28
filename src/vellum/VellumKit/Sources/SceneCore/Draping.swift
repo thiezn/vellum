@@ -30,7 +30,8 @@ public struct Draping: Sendable {
     /// Small forms that show what holds the cloth.
     public var pegs: [V3] = []
 
-    /// `size` is the length of a sheet, or the drop of a skirt or cape, in metres.
+    /// `size` is the length of a sheet, or the drop of a skirt or cape, in metres. Cloths that are in the scene already are
+    /// in the way like everything else, so this one falls over them.
     public init(_ style: DrapeStyle, in scene: SceneSpec, on id: Int? = nil, size: Double, fabric: Fabric = .linen, seed: UInt64 = 0, threads: Int = 72) throws {
         (columns, rows, isTube, pattern, start, pins) = (0, 0, false, [], [], [])
         self.style = style
@@ -46,6 +47,7 @@ public struct Draping: Sendable {
             if style == .skirt || style == .lap, let b = body, b.form.id == f.id { return b.figure.withoutArms().transformed(by: f.transform) }
             return f.localMesh(detail: 48).transformed(by: f.transform)
         }
+        for f in scene.forms { if case .cloth(let c) = f.shape { obstacles.append(FormShape.cloth(c.thickened(to: 0.012)).mesh(detail: 48).transformed(by: f.transform)) } }
         let all = obstacles.flatMap { $0.positions.map(\.double) }
 
         /// A sheet with its pattern: `place` gives the start of each place from (0, 0) to (1, 1).
@@ -126,11 +128,12 @@ public struct Draping: Sendable {
     }
 
     /// The settled cloth as a form of the scene.
-    public func form(id: Int, points: [V3], material: MaterialSpec) -> FormSpec {
+    public func form(id: Int, points: [V3], material: MaterialSpec, owner: Int? = nil) -> FormSpec {
         let lo = points.reduce(points[0]) { simd_min($0, $1) }, hi = points.reduce(points[0]) { simd_max($0, $1) }, middle = (lo + hi) / 2
         var held = pins.map { $0.to - middle }
         if held.count > 12 { held = stride(from: 0, to: held.count, by: held.count / 8).map { held[$0] } } else if !pegs.isEmpty { held = pegs.map { $0 - middle } }
-        let c = ClothSpec(columns: columns, rows: rows, isTube: isTube, thickness: fabric.thickness, points: points.map { $0 - middle }, anchors: held, style: style)
+        var c = ClothSpec(columns: columns, rows: rows, isTube: isTube, thickness: fabric.thickness, points: points.map { $0 - middle }, anchors: held, style: style)
+        c.owner = owner
         return FormSpec(id: id, name: "Cloth", shape: .cloth(c), transform: Transform(position: middle), material: material)
     }
 }

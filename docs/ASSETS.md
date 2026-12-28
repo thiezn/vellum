@@ -22,7 +22,7 @@ The `.vmesh` files are made from `assets/props/*.usdz` (origins and conversion n
 | Item | Files | Source | Licence |
 |---|---|---|---|
 | Body model: code that defines shapes, joints and skinning | `Figure/Resources/body.vbody` (data exported with it), reimplemented in Swift and Metal | Anny 0.6.2, https://github.com/naver/anny | Apache 2.0 |
-| Base mesh, blendshapes, skeleton, skin weights | in `body.vbody` | MakeHuman (MPFB2) data that comes with Anny | CC0 1.0 |
+| Base mesh, blendshapes, skeleton, skin weights | in `body.vbody` | MakeHuman (MPFB2) data that comes with Anny. The relief for toned bodies is computed from its strong and lean shapes | CC0 1.0 |
 | Regions, names, notes, landmarks, muscles, construction forms, joint limits, poses | `Figure/Resources/anatomy.json`, `Figure/*.swift` | Vellum | own work |
 
 Required notice: Anny, Copyright (c) 2025 NAVER Corp., licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Changed for this app: data converted to a compact form, code rewritten. The full licence text ships with the app (`vellum/Licenses/Anny-LICENSE.txt`) and opens from the credits.

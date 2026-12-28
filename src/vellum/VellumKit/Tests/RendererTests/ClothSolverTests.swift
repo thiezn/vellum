@@ -22,6 +22,24 @@ import simd
     }
 
     /// The same start settles the same way, and another seed differently.
+    /// A second cloth lies on top of the first, and does not pass through it.
+    @Test func oneClothFallsOverAnother() async throws {
+        var s = SceneSpec()
+        s.forms = [FormSpec(id: 1, name: "Box", shape: .box(size: V3(0.4, 0.4, 0.4)), transform: Transform(position: V3(0, 0.2, 0)))]
+        for k in 2...3 {
+            let d = try Draping(.cover, in: s, on: 1, size: 0.8, seed: UInt64(k), threads: 48), r = try await ClothSolver().settle(d)
+            s.forms.append(d.form(id: k, points: r.points, material: .paper, owner: 1))
+        }
+        func top(_ i: Int) -> [Double] {
+            guard case .cloth(let c) = s.forms[i].shape else { return [] }
+            return c.points.map { s.forms[i].transform.point($0) }.filter { abs($0.x) < 0.15 && abs($0.z) < 0.15 }.map(\.y).sorted()
+        }
+        let below = top(1), above = top(2)
+        #expect(below.count > 100 && above.count > 100 && above[above.count / 10] > below[below.count * 9 / 10], "\(below.last ?? 0) \(above.first ?? 0)")
+        guard case .cloth(let c) = s.forms[1].shape else { return }
+        #expect(c.owner == 1 && abs(c.size - 0.8) < 0.05 && c.fabric == .linen)
+    }
+
     @Test func sameSeedSameFolds() async throws {
         let solver = try ClothSolver(), a = try await solver.settle(onABox(), longest: 2), b = try await solver.settle(onABox(), longest: 2), c = try await solver.settle(onABox(5), longest: 2)
         #expect(zip(a.points, b.points).allSatisfy { distance($0, $1) < 1e-6 })

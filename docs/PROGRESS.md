@@ -1,7 +1,7 @@
 # Vellum: progress
 
 ## Now
-All nine milestones are done. What is left needs a real iPhone or iPad, see "Next".
+All nine milestones and the first review round are done. What is left needs a real iPhone or iPad, see "Next".
 
 ## Done
 - Gate: Xcode MCP server read, built and searched docs; git push verified (2026-12-28).
@@ -48,7 +48,19 @@ All nine milestones are done. What is left needs a real iPhone or iPad, see "Nex
   - Tried with simulated touches: orbit, pinch, drape, export to the share sheet, and photo to feedback. iPad landscape was looked at on six screens.
   - Measured on an M1 Max (`vellum-render bench`): one moving frame at 2560 x 1600 takes the GPU 9 to 12 ms (60 fps allows 16.7), one still sample 43 to 57 ms, a camera move costs no scene work, a new scene 5 to 21 ms. The app uses about 62 MB in the studio (simulator, Release).
 
+- **Review 1** (2026-12-28), in six slices, see `docs/PLAN.md`:
+  - R1 Marks: four hatching styles, broad nib and red and white chalk instead of charcoal, construction lines of a plate that fit what is on it, clear switches.
+  - R2 Exercise screen: one view with rendered, hatched and construction; forms can be set back; zoom with a lock and true paper sizes; key moments inside a step that the slider snaps to and playback pauses at; a choice of what comes next, and the history of the exercise.
+  - R3 Feedback: a "what you drew" line is only shown where a pencil line was found, parallel edges are judged as parallel, one finding at a time over a large drawing with the list behind a switch.
+  - R4 Mac camera: "Import from iPhone" had no receiver in the app and therefore stayed empty; `PhoneReceiver` is one now. Also a live camera, with an iPhone as Continuity Camera.
+  - R5 Pages: exercises to fill a sheet with (`PageTask`: 12 of them in 4 new lessons, on strokes, ellipses, hatching and boxes). `PageReader` finds every block, line, ellipse or box without knowing the example. Tap one and the rest steps back, with its own guide lines.
+  - R6 Lab: any point of a figure can be locked in space; a cloth of its own colour for every form, and a skirt under a cape; hips, breasts and definition as body controls.
+  - Accepted: all suites (170 tests) and the three builds pass. `PageReaderTests` reads all 12 example pages at 3 seeds through a made-up photo, and finds faults that were put in on purpose. `PosingTests`: a locked hand moves 2 mm while the elbow goes 13 cm; without the lock the hand moves 24 cm. `BodyModelTests` compares 16 bodies with Anny.
+  - Looked at on Mac, iPhone and iPad (portrait).
+
 ## How to look at things
+- Pages: `-open drill:light.hatching.2`, `-sampleJournal YES -open entry -entryShows Feedback -samplePage perspective.boxes.1 -item 5`. Lab: `-open lab:figure -panel figure -lock YES`, `-open lab:solids -panel drape -drapeAll YES`, `-open concept:perspective.horizon -explorerFull YES`. `vellum-render body-look <folder> <yaw> <name> <sex=1,build=0.3,tone=1,...>` renders any body. `-checkImport YES` prints who receives pictures from an iPhone.
+- Exercise screen: `-open drill:x -look rendered | hatched | construction -zoom fit | paper.a4 -after YES`; feedback: `-feedbackIsList YES -feedbackGoesCloser NO`.
 - Cloth: `-open lab:figure -panel drape -drape skirt | cape`, `-open lab:solids -panel drape -drape cover`; Mac: `-open drill:drapery.cover.1 -export pdf | usdz`. `vellum-render drape <folder> <style> [size] [fabric] [seed] [pose]`, `vellum-render export <folder> <seed> <drills>`.
 - `vellum-render bake-drapes <Sources/Exercises/Resources/Drapes> [ids]` settles the cloths of the course again. Needed after a change to the solver, the recipes or the body.
 - Feedback: `-sampleJournal YES -open entry -entryShows Feedback -flaw 1.2`.
@@ -56,17 +68,21 @@ All nine milestones are done. What is left needs a real iPhone or iPad, see "Nex
 - Journal: `-sampleJournal YES -open journal:x -order exercises | places`, `-film YES -play YES`, `-open entry -entryShows Both`; capture: `-open drill:form.box.2 -capture corners | page`.
 - Figures: `-open lab:figure | lab:hand | lab:head -panel figure -body YES`, `-open drill:figure.anatomy.1 -mode steps -stage 3.99 -tapX 0.37 -tapY 0.35`. `vellum-render figure-stages <folder> <bodies|hands|heads> <body> <yaw> <pose>` renders all steps.
 - `Tools/kit.sh run vellum-render drill <folder> <seed> form.box.2 light.shadows.1` renders every step of a drill.
-- Course launch arguments: `-open topic:form | concept:form.box | drill:form.box.2 | mix | compare:solids`, `-seed 4 -mode <subject|steps|check> -stage 1.99 -play YES -set YES -finish YES`, and `-open lab:solids -panel frame -keep YES`.
+- Course launch arguments: `-open topic:form | concept:form.box | drill:form.box.2 | mix | compare:solids`, `-seed 4 -mode <subject|steps> -stage 1.99 -play YES -set YES -finish YES`, and `-open lab:solids -panel frame -keep YES`.
 - Mac screenshots: copy the app from the check build, give the copy another bundle identifier (`PlistBuddy`), sign it ad hoc again with the same entitlements, and run that. It gets its own container and does not touch your data.
-- Launch arguments for screenshots (debug builds): `-open lab:solids -panel study -select 2 -show zones,rays,edges,contours -look lines -medium charcoal -values 3 -day YES -plain YES -freeze YES`.
+- Launch arguments for screenshots (debug builds): `-open lab:solids -panel study -select 2 -show zones,rays,edges,contours -look lines -medium chalks -values 3 -day YES -plain YES -freeze YES`.
 - `Tools/check.sh` builds both platforms and runs all suites (about 10 s when warm).
 - `Tools/kit.sh run vellum-render lines|shade <folder>` renders without the app.
 - `Tools/shoot.sh <simulator id> out.png -open lab:solids -panel forms` for screenshots; `Tools/preview.sh <Xcode window id> Lab/LabView.swift out.png` for the Mac.
 
 ## Next
+On a Mac that is not managed by a company: "Import from iPhone" and the live iPhone camera. With real pencil: the pages of practice, whose limits come from made-up photos.
+
 On a real iPhone and iPad: the overlay (tracking, lock, hiding under the hand, rotation), the journal camera, the location prompt, frame rate and heat, pose handles with a finger, draping time, launch time. Then tune the feedback limits (`allowed`, `match`) with real pencil drawings.
 
 ## Known issues
+- The tip of a cone comes a little through a cloth, because the threads are wider apart than the tip is sharp.
+- Large paper sizes on screen rely on the size that the display reports. The bank card in the zoom menu shows whether it is right.
 - In the first session the Xcode MCP tools were not registered with Claude Code although the server was healthy. `Tools/xcode-mcp.py` talks to the same server (`xcrun mcpbridge`).
 - `swift build` cannot find the Metal compiler unless `TOOLCHAINS` names the Metal toolchain. `Tools/check.sh` uses `xcodebuild`, which does not have this problem.
 
@@ -84,6 +100,12 @@ On a real iPhone and iPad: the overlay (tracking, lock, hiding under the hand, r
 - Draping takes longer while other apps use the GPU, and has not been timed on an iPhone.
 
 ## Decisions
+- 2026-12-28: a locked point is kept as a choice, and its place is taken when a drag begins. So locks survive a new pose, another body and moving the figure.
+- 2026-12-28: a tap on a point of a figure locks it. Parts are named by a tap beside the points, or with the Move and Turn tools.
+- 2026-12-28: no body-fat percentage. The body data has weight and muscle but no fat, and an estimate from waist and neck gave 3% for an average man. "Definition" goes from soft to toned instead: the muscle and fat shapes of the limbs and trunk, plus the relief of the strong, lean body without its bulk.
+- 2026-12-28: the body does not use a neural network in the app. It is a weighted sum of stored shapes, so a control can be added in `Tools/anny/export.py`.
+- 2026-12-28: a new cloth falls over the cloths that are there. Only a skirt goes under the cape of the same figure, which then falls again.
+- 2026-12-28: a page of practice has no score. The best ones are marked first, then what could be better.
 - 2026-12-28: the tool bar of the lab keeps its size at large text sizes, like a system tab bar; a long press shows the name large.
 - 2026-12-28: the course uses cloths that were settled beforehand (500 KB), so that an exercise looks the same on every device and nobody waits. The lab settles its own.
 - 2026-12-28: a cloth does not follow when its form or figure changes. The panel says that it no longer fits and offers to drape it again.

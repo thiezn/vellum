@@ -36,6 +36,12 @@ import simd
     /// Build values with hatching in the drawing.
     public var drawsTone = true { didSet { refreshStudy() } }
     public var showsHorizon = true
+    /// Points of figures that stay where they are while others are pulled, for each figure's form.
+    private var locks: [Int: Set<PoseHandle>] = [:]
+    public var locked: Set<PoseHandle> {
+        get { selection.flatMap { locks[$0] } ?? [] }
+        set { if let s = selection { locks[s] = newValue } }
+    }
     /// The centre of mass over what carries the figure.
     public var showsBalance = true
     /// The part of a figure that was tapped last, and where.

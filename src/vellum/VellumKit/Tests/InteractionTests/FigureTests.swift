@@ -56,8 +56,37 @@ import simd
         #expect(m.tool == .pose)
     }
 
+    /// A tap on a point locks it, another one lets go. A locked hand keeps its place in the scene while the elbow is dragged.
+    @Test func aTapLocksAPoint() throws {
+        let m = model(turned: 25), i = LabInteraction(m)
+        i.frame = PlateFrame(rect: CGRect(x: 0, y: 0, width: 750, height: 1000))
+        func place(_ h: PoseHandle) throws -> V3 { try #require(m.poseHandles.first { $0.handle == h }).place }
+        func at(_ h: PoseHandle) throws -> CGPoint { i.frame.view(try #require(Projector(m.spec.camera).project(try place(h)))) }
+        func drag(_ h: PoseHandle, _ by: CGSize) throws {
+            let from = try at(h)
+            i.handle(.dragBegan(from))
+            for k in 1...12 { i.handle(.dragMoved(CGPoint(x: from.x + by.width * Double(k) / 12, y: from.y + by.height * Double(k) / 12), .zero)) }
+            i.handle(.dragEnded)
+        }
+        try drag(.hand(.left), CGSize(width: 10, height: -120))
+        i.handle(.tap(try at(.hand(.left))))
+        #expect(m.locked == [.hand(.left)] && m.inspected == nil)
+        let hand = try place(.hand(.left)), elbow = try place(.elbow(.left))
+        try drag(.elbow(.left), CGSize(width: 45, height: -25))
+        let slid = distance(try place(.hand(.left)), hand), turned = distance(try place(.elbow(.left)), elbow)
+        #expect(slid < 0.012 && turned > 0.02, "\(slid) \(turned)")
+        // The lock goes along when the locked point itself is dragged.
+        try drag(.hand(.left), CGSize(width: 0, height: -40))
+        let moved = distance(try place(.hand(.left)), hand)
+        #expect(moved > 0.03 && m.locked == [.hand(.left)], "\(moved)")
+        i.handle(.tap(try at(.hand(.left))))
+        #expect(m.locked.isEmpty)
+    }
+
     @Test func tappingNamesAPart() throws {
         let m = model(), i = LabInteraction(m)
+        // While posing, the points themselves are for locking.
+        m.tool = .move
         i.frame = PlateFrame(rect: CGRect(x: 0, y: 0, width: 750, height: 1000))
         let r = ResolvedFigure(try #require(m.selectedFigure)), knee = m.spec.forms[0].transform.point(r.segment("lowerleg01.L").origin), chest = m.spec.forms[0].transform.point(r.segment("spine02").origin)
         let c = Projector(m.spec.camera)

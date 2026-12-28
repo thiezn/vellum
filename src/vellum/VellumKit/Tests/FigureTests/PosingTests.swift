@@ -72,6 +72,34 @@ struct PosingTests {
         } }
     }
 
+    /// Pulling an elbow takes the hand along, unless the hand is locked. The elbow still goes where the arm lets it.
+    @Test func aLockedHandStaysWhileTheElbowMoves() {
+        let poser = Poser(shape), start = PosePreset.bodies[0].stance(shape), contacts = poser.contacts(in: start)
+        var bent = start
+        let raised = poser.place(.hand(.left), in: start) + V3(-0.05, 0.3, 0.25)
+        for _ in 0..<12 { bent = poser.dragged(.hand(.left), to: raised, from: bent, contacts: contacts, steps: 3) }
+        let hand = poser.place(.hand(.left), in: bent), elbow = poser.place(.elbow(.left), in: bent), goal = elbow + V3(0.12, 0.1, 0)
+        func pulled(_ locks: Poser.Locks) -> (hand: Double, elbow: Double) {
+            var s = bent
+            for k in 1...20 { s = poser.dragged(.elbow(.left), to: elbow + (goal - elbow) * (Double(k) / 20), from: s, contacts: contacts, locks: locks, steps: 3) }
+            return (distance(poser.place(.hand(.left), in: s), hand), distance(poser.place(.elbow(.left), in: s), elbow))
+        }
+        let free = pulled(Poser.Locks()), held = pulled(poser.locks([.hand(.left)], in: bent))
+        print("elbow: free hand moved \(free.hand), locked \(held.hand); elbow \(free.elbow) and \(held.elbow)")
+        #expect(free.hand > 0.05 && held.hand < 0.012 && held.elbow > 0.06)
+    }
+
+    /// With hands and feet locked, the hips go down and nothing slides.
+    @Test func lockedPointsHoldWhileTheHipsMove() {
+        let poser = Poser(shape), start = PosePreset.bodies[0].stance(shape), ends: [PoseHandle] = [.hand(.left), .hand(.right), .foot(.left), .foot(.right)]
+        let locks = poser.locks(ends, in: start), from = poser.place(.hips, in: start)
+        var s = start
+        for k in 1...20 { s = poser.dragged(.hips, to: from + V3(0, -0.12, 0) * (Double(k) / 20), from: s, contacts: poser.contacts(in: start), locks: locks, steps: 3) }
+        let slid = ends.map { distance(poser.place($0, in: s), poser.place($0, in: start)) }
+        print("hips: \(poser.place(.hips, in: s).y - from.y), ends slid \(slid)")
+        #expect(slid.allSatisfy { $0 < 0.02 } && poser.place(.hips, in: s).y < from.y - 0.05)
+    }
+
     @Test func leaningTooFarLosesBalance() {
         let poser = Poser(shape)
         var s = PosePreset.bodies[0].stance(shape)

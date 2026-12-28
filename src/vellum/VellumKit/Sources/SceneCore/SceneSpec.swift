@@ -129,6 +129,11 @@ public struct MaterialSpec: Codable, Hashable, Sendable {
     public static let slate = MaterialSpec(name: "Slate", albedo: V3(0.12, 0.13, 0.15))
     public static let glazed = MaterialSpec(name: "Glazed white", albedo: V3(0.72, 0.71, 0.69), roughness: 0.12, gloss: 1)
     public static let glazedCobalt = MaterialSpec(name: "Glazed cobalt", albedo: V3(0.05, 0.13, 0.45), roughness: 0.12, gloss: 1)
+    public static let wine = MaterialSpec(name: "Wine", albedo: V3(0.30, 0.035, 0.06))
+    public static let rose = MaterialSpec(name: "Rose", albedo: V3(0.66, 0.33, 0.30))
+    public static let sky = MaterialSpec(name: "Sky blue", albedo: V3(0.24, 0.42, 0.58))
+    /// Colours of cloth, in the order in which a scene gets them.
+    public static let cloths: [MaterialSpec] = [.paper, .terracotta, .cobalt, .ochre, .sage, .wine, .sky, .rose, .slate]
     public static let presets: [MaterialSpec] = [.plaster, .paper, .terracotta, .ochre, .sage, .cobalt, .slate, .glazed, .glazedCobalt]
 }
 

@@ -54,7 +54,7 @@ A new session can resume from this file plus `PROGRESS.md`. The full brief is su
 - **M9 Polish.** Accessibility, performance, empty and error states, icon, pass against the brief. Done.
 
 ## Review 1: feedback after the first use on a Mac (2026-12-28)
-Each slice is built, tested, looked at and committed like a milestone. Numbers are the points of the review, in its order.
+All six slices are done. Each was built, tested, looked at and committed like a milestone. Numbers are the points of the review, in its order.
 
 | Slice | Points | What changes |
 |---|---|---|
@@ -63,7 +63,7 @@ Each slice is built, tested, looked at and committed like a milestone. Numbers a
 | **R3 Feedback** | 5, 6, 7, 8 | A drawn line is only shown when it lies on pencil. Nothing is said about 0° against 0°. One finding at a time over a large drawing, the list on demand. After it: home, next, again. The exercise shows its history. |
 | **R4 Mac camera** | 1, 2 | A button that asks the iPhone (Continuity Camera menu), and a live camera that also takes an iPhone, for Macs where the menu stays empty. |
 | **R5 Pages** | 11 (2D) | A second kind of exercise: fill a page. `PageTask` draws the example, `PageReader` finds every block, line, ellipse or box in the photo, and each can be opened alone with its own guides. |
-| **R6 Lab** | 9, 12, 13, 14 | Full screen for 3D views. Cloth over several forms, in colours. Any pose handle can be locked. Breasts, hips, seat and body fat for adult bodies. |
+| **R6 Lab** | 9, 12, 13, 14 | Full screen for 3D views. Cloth over several forms, in colours. Any pose handle can be locked. Breasts, hips and definition (soft to toned) for adult bodies. |
 
 ## Core AI (checked against the SDK 27 docs)
 Core AI runs bundled `.aimodel` files on device (`AIModel`, `AIModelAsset`), converted from PyTorch. It ships no ready-made models, so it only helps if we bring one. Vision covers page detection and Foundation Models covers phrasing, so neither needs it. M7 did not need a learned line detector either: measuring against the known exercise was enough. Core AI is therefore not used.

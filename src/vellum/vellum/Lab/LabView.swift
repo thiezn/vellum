@@ -303,6 +303,7 @@ struct LabView: View {
         if let l = d.string(forKey: "look").flatMap(LabModel.Look.init) { m.look = l }
         if d.integer(forKey: "select") > 0 { m.selection = d.integer(forKey: "select") }
         if d.bool(forKey: "day") { m.setDaylight(true) }
+        if d.bool(forKey: "lock") { m.locked = [.hand(.left), .foot(.right)] }
         if d.integer(forKey: "values") > 0 { m.valueSteps = d.integer(forKey: "values") }
         m.stepsBack = d.bool(forKey: "back")
         if d.bool(forKey: "plain") { m.showsHorizon = false; m.showsConvergence = false }

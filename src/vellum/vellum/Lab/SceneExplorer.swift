@@ -85,6 +85,9 @@ struct SceneExplorer: View {
         .environment(\.colorScheme, .light)
         // Back from the large view, which shaped the picture to its own size.
         .onAppear { if size.height > 8 { model.setView(aspect: size.width / size.height) } }
+        #if DEBUG
+        .task { if !fills, UserDefaults.standard.bool(forKey: "explorerFull") { try? await Task.sleep(for: .seconds(1)); isLarge = true } }
+        #endif
         .navigationDestination(isPresented: $isLarge) {
             SceneExplorer(large: model, overlays: overlays, isShowing: isShowing).ignoresSafeArea(edges: .bottom).navigationTitle("Explore")
             #if os(iOS)

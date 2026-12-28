@@ -14,6 +14,8 @@ public struct ClothSpec: Codable, Hashable, Sendable {
     /// Where the cloth is held, in local space: folds start there.
     public let anchors: [V3]
     public let style: DrapeStyle
+    /// The form that the cloth was laid over or is worn by.
+    public var owner: Int?
     private let low: V3, step: Double
     /// Three 16-bit numbers for each place, row by row.
     private let places: Data
@@ -26,6 +28,17 @@ public struct ClothSpec: Codable, Hashable, Sendable {
         for p in points { for i in 0..<3 { let v = UInt16(((p[i] - lo[i]) / step).rounded().clamped(0, 65_535)); bytes.append(UInt8(v & 255)); bytes.append(UInt8(v >> 8)) } }
         places = bytes
     }
+
+    /// The length down the cloth, which is what a cloth is asked for by: the size of a sheet, or the drop of a skirt.
+    public var size: Double {
+        let p = points, c = columns / 2
+        guard p.count == columns * rows, rows > 1 else { return 1 }
+        return (1..<rows).reduce(0) { $0 + distance(p[$1 * columns + c], p[($1 - 1) * columns + c]) }
+    }
+    public var fabric: Fabric { Fabric.allCases.min { abs($0.thickness - thickness) < abs($1.thickness - thickness) } ?? .linen }
+
+    /// The same cloth with some body, for others to fall on. A real sheet is too thin to stop anything between two steps.
+    func thickened(to t: Double) -> ClothSpec { ClothSpec(columns: columns, rows: rows, isTube: isTube, thickness: max(thickness, t), points: points, anchors: anchors, style: style) }
 
     public var points: [V3] {
         let n = columns * rows

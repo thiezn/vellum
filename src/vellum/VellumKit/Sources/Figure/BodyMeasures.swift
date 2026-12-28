@@ -13,6 +13,8 @@ public struct BodyMeasures: Sendable, Hashable {
     /// Widths in head heights.
     public var shoulders: Double, hips: Double
     public var heads: Double { height / head }
+    /// Around the waist and the hips, in metres.
+    public var waist: Double, seat: Double
 
     public struct Level: Sendable, Hashable, Identifiable {
         public var name: String
@@ -35,6 +37,18 @@ public struct BodyMeasures: Sendable, Hashable {
             level("Hip joints", joint("upperleg01.L").y), level("Knees", joint("lowerleg01.L").y), level("Soles", sole),
         ]
         func width(_ a: String) -> Double { abs(mark(a).x) * 2 / head }
-        return BodyMeasures(height: top - sole, head: head, levels: levels.filter { $0.heads.isFinite }, shoulders: width("acromion"), hips: width("trochanter"))
+        // A tape measure lies on the outermost points of a slice. The arms are left out.
+        let model = BodyModel.shared, isArm = model.boneNames.map { n in ["upperarm", "lowerarm", "wrist", "finger", "metacarpal", "clavicle"].contains { n.hasPrefix($0) } }
+        let trunk = v.indices.filter { i in
+            let s = Int(model.skinStart[i])..<Int(model.skinStart[i + 1])
+            return s.reduce(Float(0)) { $0 + (isArm[Int(model.skinBones[$1])] ? model.skinWeights[$1] : 0) } < 0.5
+        }.map { v[$0].double }
+        func around(_ y: Double) -> Double {
+            let h = Poser.hull(trunk.filter { abs($0.y - y) < 0.012 }.map { V2($0.x, $0.z) })
+            return h.count < 3 ? 0 : zip(h, h.dropFirst() + h.prefix(1)).reduce(0) { $0 + distance($1.0, $1.1) }
+        }
+        let hip = joint("upperleg01.L").y, navel = mark("navel").y
+        let waist = around(navel), seat = stride(from: hip - 0.1, through: hip + 0.08, by: 0.01).map(around).max() ?? 0
+        return BodyMeasures(height: top - sole, head: head, levels: levels.filter { $0.heads.isFinite }, shoulders: width("acromion"), hips: width("trochanter"), waist: waist, seat: seat)
     }
 }

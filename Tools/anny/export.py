@@ -51,7 +51,18 @@ CONTROLS = {
     "chin": ["chin-height-incr", "chin-prominent-incr"],
     "forehead": ["forehead-scale-vert-incr"],
     "cheekbones": ["l-cheek-bones-incr", "r-cheek-bones-incr"],
+    # Firm and trained, or soft: a minus sign takes the opposite change.
+    "tone": ["l-upperarm-muscle-incr", "r-upperarm-muscle-incr", "l-upperarm-shoulder-muscle-incr", "r-upperarm-shoulder-muscle-incr",
+             "l-lowerarm-muscle-incr", "r-lowerarm-muscle-incr", "l-upperleg-muscle-incr", "r-upperleg-muscle-incr",
+             "l-lowerleg-muscle-incr", "r-lowerleg-muscle-incr", "torso-muscle-pectoral-incr", "torso-muscle-dorsi-incr",
+             "stomach-tone-incr", "pelvis-tone-incr", "-l-upperarm-fat-incr", "-r-upperarm-fat-incr", "-l-upperleg-fat-incr", "-r-upperleg-fat-incr"],
+    # From the variations of the female body below, not from the local changes. The app multiplies it with the female share.
+    "breasts": [],
+    # The relief of the muscles without their bulk, from the variations below. The app adds it to a firm body.
+    "relief": [],
 }
+RELIEF = 1.6
+OWN = ("breasts", "relief")  # not made of local changes
 # Children, and the variations that stay at their middle, are left out of the detailed body.
 LEFT_OUT = {"newborn", "baby", "child", "mincup", "maxcup", "minfirmness", "maxfirmness"}
 CONSTANT = {"african": 1 / 3, "asian": 1 / 3, "caucasian": 1 / 3, "averagecup": 1.0, "averagefirmness": 1.0}
@@ -110,12 +121,60 @@ for rank in range(12, K + 1, 6):
 print(f"{K} body shapes in a basis of {rank}, largest error {error * 1000:.3f} mm")
 projection, basis = u[:, :rank] * s[:rank], vt[:rank].reshape(rank, -1, 3)
 
+def variation(*wanted: str) -> np.ndarray:
+    """The shape that belongs to exactly these factors, over the races."""
+    out = np.zeros_like(template)
+    for i, row in enumerate(mask):
+        factors = {labels[j] for j in np.flatnonzero(row > 0)}
+        if factors - set(CONSTANT) == set(wanted):
+            out += np.prod([CONSTANT.get(f, 1.0) for f in factors]) * shapes[i]
+    return out
+
+
+def cup(*name: str) -> np.ndarray:
+    return variation("female", "young", "averagemuscle", "averageweight", *name)
+
+
+def relief() -> np.ndarray:
+    """What a strong, lean body has more than an average one, less its broad change: the hollows between the muscles."""
+    edges = np.concatenate([np.stack([faces[:, k], faces[:, (k + 1) % 4]], 1) for k in range(4)])
+    edges = np.unique(np.sort(edges, 1), axis=0)
+    near = np.zeros(V)
+    for k in (0, 1):
+        np.add.at(near, edges[:, k], 1)
+    head = weights_of("head", "neck", "eye", "jaw", "tongue", "oris", "levator", "special", "temporalis", "orbicularis", "risorius", "oculi", "wrist", "finger", "metacarpal", "foot", "toe") + 0.7 * weights_of("root", "pelvis")
+    out = np.zeros_like(template)
+    for sex in ("male", "female"):
+        d = (variation(sex, "young", "maxmuscle", "minweight") - variation(sex, "young", "averagemuscle", "averageweight"))[:V]
+        broad = d.copy()
+        for _ in range(12):
+            total = np.zeros_like(broad)
+            for a, b in ((0, 1), (1, 0)):
+                np.add.at(total, edges[:, a], broad[edges[:, b]])
+            broad = 0.4 * broad + 0.6 * total / np.maximum(near, 1)[:, None]
+        out[:V] += (d - broad) / 2 * (1 - head)[:, None].clip(0)
+    return out
+
+
+def weights_of(*starts: str) -> np.ndarray:
+    """How much of each point follows bones whose names begin like this."""
+    own = np.array([any(n.startswith(s) for s in starts) for n in model.bone_labels])
+    return (model.vertex_bone_weights.numpy() * own[model.vertex_bone_indices.numpy()]).sum(1)
+
+
+faces = model.faces.numpy()
+
 # 3. Proportion controls: one shape for more and one for less.
 order, first = model.local_change_labels, len(mask)
 local = []
-for parts in CONTROLS.values():
+for name, parts in CONTROLS.items():
     for side in (0, 1):
-        local.append(sum(shapes[first + 2 * order.index(p) + side] for p in parts))
+        if name == "breasts":
+            local.append(cup("maxcup" if side == 0 else "mincup") - cup())
+        elif name == "relief":
+            local.append(relief() * RELIEF * (1 - side))
+        else:
+            local.append(sum(shapes[first + 2 * order.index(p.lstrip("-")) + (side ^ p.startswith("-"))] for p in parts))
 local = np.stack(local)
 
 # 4. Skin weights, as many per point as it has.
@@ -175,22 +234,26 @@ cases = []
 meshes = []
 rotations = []
 rest = dict(gender=0.5, muscle=0.5, weight=0.5, height=0.5, proportions=0.5, age=0.0)
-for i in range(14):
+for i in range(16):
     values, moved, D = dict(rest), {}, np.tile(np.eye(3), (B, 1, 1))
     if i > 0:
         values = {k: round(float(x), 3) for k, x in zip(rest, rng.random(6))}
     if i in (1, 2, 3, 4):  # extremes
         values = {k: float(x) for k, x in zip(rest, rng.choice([0, 1], 6))}
     if i % 2:
-        moved = {c: round(float(x), 3) for c, x in zip(CONTROLS, rng.uniform(-1, 1, len(CONTROLS)))}
+        moved = {c: round(float(x), 3) for c, x in zip(CONTROLS, rng.uniform(-1, 1, len(CONTROLS))) if c not in OWN}
+    if "tone" in moved:  # a firm body also gets the relief, which Anny does not have
+        moved["tone"] = -abs(moved["tone"])
+    if i >= 14:  # a young woman of average build with larger and with smaller breasts
+        values, moved = dict(rest) | {"gender": 1.0}, {"breasts": 1.0 if i == 14 else -1.0}
     if i > 1:  # every joint turned, up to about 45 degrees; the root freely
         for b in range(B):
             a = rng.normal(size=3)
             a *= rng.uniform(0, 3.0 if b == 0 else 0.8) / np.linalg.norm(a)
             D[b] = torch.linalg.matrix_exp(torch.tensor([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])).numpy()
-    phenotype = {k: values[k] for k in ("gender", "muscle", "weight", "height", "proportions")} | {"age": 2 / 3 + values["age"] / 3}
+    phenotype = {k: values[k] for k in ("gender", "muscle", "weight", "height", "proportions")} | {"age": 2 / 3 + values["age"] / 3, "cupsize": 0.5 + moved.get("breasts", 0) / 2}
     # Equal shares of the three groups, and the middle for the rest: Anny's defaults.
-    changes = {p: x for c, x in moved.items() for p in CONTROLS[c]}
+    changes = {p.lstrip("-"): -x if p.startswith("-") else x for c, x in moved.items() for p in CONTROLS[c]}
     at_rest = model(phenotype_kwargs=phenotype, local_changes_kwargs=changes)
     frames = at_rest["rest_bone_poses"][0].numpy()
     # Vellum turns each joint about its head in the body's own axes; Anny wants world orientations.

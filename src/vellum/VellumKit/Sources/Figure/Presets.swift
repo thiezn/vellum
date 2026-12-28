@@ -310,6 +310,8 @@ public struct BodyPreset: Sendable, Identifiable, Hashable {
         BodyPreset(id: "woman", name: "Woman", shape: BodyShape(sex: 1, age: 0.05, height: 0.41, build: 0.45, muscle: 0.5, proportions: 0.35)),
         BodyPreset(id: "man", name: "Man", shape: BodyShape(sex: 0, age: 0.05, height: 0.4, build: 0.48, muscle: 0.55, proportions: 0.35)),
         BodyPreset(id: "athlete", name: "Muscular", shape: BodyShape(sex: 0.05, age: 0.05, height: 0.46, build: 0.5, muscle: 0.95, proportions: 0.1)),
+        BodyPreset(id: "toned.woman", name: "Toned woman", shape: BodyShape(sex: 1, age: 0.05, height: 0.45, build: 0.33, muscle: 0.6, proportions: 0.2, controls: [.tone: 0.9])),
+        BodyPreset(id: "toned.man", name: "Toned man", shape: BodyShape(sex: 0, age: 0.05, height: 0.43, build: 0.32, muscle: 0.7, proportions: 0.2, controls: [.tone: 0.9])),
         BodyPreset(id: "runner", name: "Lean and tall", shape: BodyShape(sex: 0.9, age: 0.05, height: 0.53, build: 0.18, muscle: 0.6, proportions: 0.15)),
         BodyPreset(id: "heavy", name: "Heavy", shape: BodyShape(sex: 0.1, age: 0.4, height: 0.4, build: 1, muscle: 0.4, proportions: 0.6)),
         BodyPreset(id: "curvy", name: "Full figure", shape: BodyShape(sex: 1, age: 0.2, height: 0.4, build: 0.85, muscle: 0.4, proportions: 0.45, controls: [.hips: 0.3])),

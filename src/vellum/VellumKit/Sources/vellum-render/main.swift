@@ -296,6 +296,27 @@ case "drag":
         }
         print(b.id, far.joined(separator: ", "))
     }
+case "body-look":
+    // vellum-render body-look <folder> <yaw> <name> <key=value,...> ...: any body, standing. Keys are those of BodyShape and its controls.
+    let renderer = try SceneRenderer()
+    for k in stride(from: 4, to: arguments.count - 1, by: 2) {
+        var shape = BodyShape(sex: 0.5, age: 0.05, height: 0.45, proportions: 0.3)
+        for pair in arguments[k + 1].split(separator: ",") {
+            let p = pair.split(separator: "="), x = Double(p[1])!
+            switch p[0] {
+            case "sex": shape.sex = x
+            case "age": shape.age = x
+            case "height": shape.height = x
+            case "build": shape.build = x
+            case "muscle": shape.muscle = x
+            default: shape.controls[BodyControl(rawValue: String(p[0]))!] = x
+            }
+        }
+        let stance = PosePreset.bodies[0].stance(shape), m = BodyMeasures.of(shape)
+        print("\(arguments[k]): tall \(Int(m.height * 100)), waist \(Int(m.waist * 100)), seat \(Int(m.seat * 100)), definition \(shape.definition)")
+        let s = SceneSpec.study(FigureSpec(shape: shape, pose: stance.pose), pelvis: stance.pelvis, yaw: Double(arguments[3])!)
+        save(try await renderer.image(of: s, width: 420, height: 720, samples: 48), "body-\(arguments[k])")
+    }
 case "body-sizes":
     // vellum-render body-sizes <folder>: waist, hip and calf of a man and a woman for several builds, in cm, and the volume in litres.
     for sex in [0.0, 1.0] { for muscle in [0.2, 0.5, 0.9] { for build in [0, 0.25, 0.5, 0.75, 1.0] {

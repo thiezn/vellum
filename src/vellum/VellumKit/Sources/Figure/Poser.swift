@@ -291,19 +291,42 @@ public struct Poser: Sendable {
         return s
     }
 
-    /// Moves one handle towards a place. Contacts hold, the rest of the body follows as far as it needs to. A long way is
-    /// taken in parts, so that a quick hand gives the same pose as a slow one.
-    public func dragged(_ handle: PoseHandle, to target: V3, from start: Stance, contacts: [Contact], steps: Int = 6) -> Stance {
-        let from = place(handle, in: start), n = min(Int((distance(from, target) / 0.05).rounded(.up)), 5)
-        guard n > 1 else { return pulled(handle, to: target, from: start, contacts: contacts, steps: steps) }
-        return (1...n).reduce(start) { pulled(handle, to: mix(from, target, t: Double($1) / Double(n)), from: $0, contacts: contacts, steps: steps) }
+    /// Handles that stay where they are in space, however the rest of the body moves.
+    public struct Locks: Sendable {
+        fileprivate var points: [(bone: Int, at: V3, target: V3, weight: V3)] = []
+        public init() {}
+        public var isEmpty: Bool { points.isEmpty }
+    }
+    public func locks(_ handles: some Sequence<PoseHandle>, in s: Stance) -> Locks {
+        let p = skeleton.posed(s.pose)
+        var out = Locks()
+        func hold(_ bone: String, _ at: V3, _ weight: Double) { let b = skeleton.boneIndex(bone); out.points.append((b, at, s.pelvis + p.heads[b] + p.axes[b].act(at), V3(repeating: weight))) }
+        for h in handles {
+            hold(h.bone, h.grip, 6)
+            // A second point keeps a hand or a foot from turning on the spot, as far as the wrist or the ankle allows it.
+            switch h {
+            case .hand(let side): hold("finger3-1.\(side.rawValue)", .zero, 1)
+            case .foot(let side): hold("toe3-1.\(side.rawValue)", .zero, 1.5)
+            default: break
+            }
+        }
+        return out
     }
 
-    private func pulled(_ handle: PoseHandle, to target: V3, from start: Stance, contacts: [Contact], steps: Int) -> Stance {
+    /// Moves one handle towards a place. Contacts and locks hold, the rest of the body follows as far as it needs to. A long way is
+    /// taken in parts, so that a quick hand gives the same pose as a slow one.
+    public func dragged(_ handle: PoseHandle, to target: V3, from start: Stance, contacts: [Contact], locks: Locks = Locks(), steps: Int = 6) -> Stance {
+        let from = place(handle, in: start), n = min(Int((distance(from, target) / 0.05).rounded(.up)), 5)
+        guard n > 1 else { return pulled(handle, to: target, from: start, contacts: contacts, locks: locks, steps: steps) }
+        return (1...n).reduce(start) { pulled(handle, to: mix(from, target, t: Double($1) / Double(n)), from: $0, contacts: contacts, locks: locks, steps: steps) }
+    }
+
+    private func pulled(_ handle: PoseHandle, to target: V3, from start: Stance, contacts: [Contact], locks: Locks, steps: Int) -> Stance {
         var g = Goals()
         let p = skeleton.posed(start.pose)
         func place(_ h: PoseHandle) -> V3 { let b = skeleton.boneIndex(h.bone); return start.pelvis + p.heads[b] + p.axes[b].act(h.grip) }
         g.points.append((skeleton.boneIndex(handle.bone), handle.grip, target, V3(repeating: 1)))
+        g.points += locks.points
         var held = contacts
         if case .foot(let s) = handle { held.removeAll { $0 == .foot(s) || $0 == .ball(s) || $0 == .side(s) } }
         if case .hand(let s) = handle { held.removeAll { $0 == .hand(s) } }

@@ -66,8 +66,9 @@ struct FigurePanel: View {
             .labelsHidden()
         switch f.part {
         case .body:
-            Text(model.tool == .pose ? "Drag a hand, foot, elbow, knee, the hips, chest or head. What stands on the ground stays there, and no joint goes further than it can." : model.tool == .turn ? "Drag the figure to turn it." : "Drag the figure across the ground.")
+            Text(model.tool == .pose ? "Drag a dot to pull that part. Tap a dot to lock it in place: with a hand locked, an elbow moves without it." : model.tool == .turn ? "Drag the figure to turn it." : "Drag the figure across the ground.")
                 .font(.footnote).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+            locks
             balance
         case .hand(let side): hand(f, side)
         case .bust: head(f)
@@ -76,6 +77,24 @@ struct FigurePanel: View {
             Button("Mirror", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") { model.mirrorPose() }
             Spacer()
             if f.part == .body { Toggle("Balance", systemImage: "scalemass", isOn: $model.showsBalance).toggleStyle(.onOff) }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+    }
+
+    /// Every point that can be held, for those who cannot or do not want to hit a dot.
+    private var locks: some View {
+        HStack {
+            Menu {
+                Button("Lock hands and feet") { model.locked.formUnion(Side.allCases.flatMap { [.hand($0), .foot($0)] }) }
+                Button("Let go of everything") { model.locked = [] }.disabled(model.locked.isEmpty)
+                Divider()
+                ForEach(PoseHandle.allCases) { h in
+                    Toggle(h.name.prefix(1).capitalized + h.name.dropFirst(), isOn: Binding { model.locked.contains(h) } set: { if $0 { model.locked.insert(h) } else { model.locked.remove(h) } })
+                }
+            } label: { Label(model.locked.isEmpty ? "Lock points" : "\(model.locked.count) locked", systemImage: model.locked.isEmpty ? "lock.open" : "lock.fill") }
+                .fixedSize()
+            if !model.locked.isEmpty { Button("Let go") { model.locked = [] } }
         }
         .buttonStyle(.bordered)
         .controlSize(.small)
@@ -132,6 +151,16 @@ struct FigurePanel: View {
         }, range: 0...1, text: v < 0.33 ? low : v > 0.67 ? high : "", onEditing: editing)
     }
 
+    /// A change from the average, in both directions.
+    private func local(_ title: LocalizedStringKey, _ c: BodyControl, _ low: String, _ high: String) -> some View {
+        let v = model.selectedFigure?.shape.controls[c] ?? 0
+        return ValueSlider(title: title, value: Binding { v } set: { x in
+            guard var t = model.selectedFigure?.shape else { return }
+            t.controls[c] = abs(x) < 0.03 ? nil : x
+            model.setShape(t)
+        }, range: -1...1, text: v == 0 ? "average" : v < 0 ? low : high, onEditing: editing)
+    }
+
     @ViewBuilder private func shape(_ s: BodyShape) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
@@ -145,12 +174,15 @@ struct FigurePanel: View {
         }
         .scrollIndicators(.hidden)
         if let m = model.measures {
-            Text("\(m.height.formatted(.number.precision(.fractionLength(2)))) m, \(m.heads.formatted(.number.precision(.fractionLength(1)))) heads tall").font(.subheadline).foregroundStyle(Theme.quiet)
+            Text("\(m.height.formatted(.number.precision(.fractionLength(2)))) m, \(m.heads.formatted(.number.precision(.fractionLength(1)))) heads tall, waist \(Int((m.waist * 100).rounded())) cm, hips \(Int((m.seat * 100).rounded())) cm").font(.subheadline).foregroundStyle(Theme.quiet)
         }
         VStack(spacing: 6) {
             slider("Height", "short", "tall", \.height)
             slider("Build", "lean", "heavy", \.build)
             slider("Muscle", "soft", "strong", \.muscle)
+            local("Definition", .tone, "soft", "toned")
+            local("Hips", .hips, "narrow", "wide")
+            if s.sex > 0.15 { local("Breasts", .breasts, "small", "large") }
             slider("Sex characteristics", "male", "female", \.sex)
             slider("Age", "young adult", "old", \.age)
         }
@@ -158,13 +190,8 @@ struct FigurePanel: View {
         DisclosureGroup("Local proportions", isExpanded: $showsLocal) {
             ScrollView {
                 VStack(spacing: 6) {
-                    ForEach([BodyControl.shoulders, .chest, .waist, .hips, .torso, .legs, .arms, .neck, .head, .hands, .feet, .jaw]) { c in
-                        let v = s.controls[c] ?? 0
-                        ValueSlider(title: LocalizedStringKey(c.rawValue.capitalized), value: Binding { v } set: { x in
-                            guard var t = model.selectedFigure?.shape else { return }
-                            t.controls[c] = abs(x) < 0.03 ? nil : x
-                            model.setShape(t)
-                        }, range: -1...1, text: v == 0 ? "average" : v < 0 ? "smaller" : "larger", onEditing: editing)
+                    ForEach([BodyControl.shoulders, .chest, .waist, .torso, .legs, .arms, .neck, .head, .hands, .feet, .jaw]) { c in
+                        local(LocalizedStringKey(c.rawValue.capitalized), c, "smaller", "larger")
                     }
                 }
                 .controlSize(.small)
@@ -238,10 +265,18 @@ struct FigureOverlay: View {
             }
             // Small on a small figure, so that the dots do not hide what they move.
             let places = handles.compactMap { at($0.place)?.y }, tall = (places.max() ?? 0) - (places.min() ?? 0), k = min(max(tall / 420, 0.55), 1)
-            for h in handles where pulled == nil || pulled == h.handle {
+            for h in handles where pulled == nil || pulled == h.handle || model.locked.contains(h.handle) {
                 guard let p = at(h.place) else { continue }
                 // Elbows and knees only steer, so they are smaller.
                 let full = switch h.handle { case .elbow, .knee: 5.0; default: pulled == h.handle ? 11.0 : 8.0 }, r = full * k
+                if model.locked.contains(h.handle) {
+                    // A locked point is a dark square with a lock, so that it differs by more than its colour.
+                    let q = max(9 * k, 7), square = Path(roundedRect: CGRect(x: p.x - q, y: p.y - q, width: 2 * q, height: 2 * q), cornerRadius: q * 0.35)
+                    context.fill(square, with: .color(pulled == h.handle ? Theme.sanguine : Theme.ink))
+                    context.stroke(square, with: .color(.white), lineWidth: 1.8)
+                    context.draw(Text(Image(systemName: "lock.fill")).font(.system(size: q * 1.05, weight: .bold)).foregroundStyle(.white), at: p)
+                    continue
+                }
                 let dot = Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r))
                 context.fill(dot, with: .color(Theme.sanguine.opacity(pulled == h.handle ? 0.9 : 0.55)))
                 context.stroke(dot, with: .color(.white), lineWidth: 1.8)

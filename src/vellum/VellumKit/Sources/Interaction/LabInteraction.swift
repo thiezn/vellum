@@ -39,7 +39,7 @@ public enum CanvasEvent: Sendable {
 
 /// Turns pointer and touch input into changes of the camera or the selected form.
 @Observable public final class LabInteraction {
-    private enum Drag { case orbit, form(offset: V3, plane: Double), turn, uniformSize, handle(axis: Int, grabbed: Double), lamp(id: Int, depth: Double), finder(offset: V2), finderCorner(opposite: V2), pose(PoseHandle, depth: Double, contacts: [Contact]) }
+    private enum Drag { case orbit, form(offset: V3, plane: Double), turn, uniformSize, handle(axis: Int, grabbed: Double), lamp(id: Int, depth: Double), finder(offset: V2), finderCorner(opposite: V2), pose(PoseHandle, depth: Double, contacts: [Contact], locks: Poser.Locks) }
     private var drag: Drag?
     private let model: LabModel
     public var frame = PlateFrame(rect: .zero)
@@ -49,7 +49,7 @@ public enum CanvasEvent: Sendable {
     public var showsHandles = true
 
     /// The part of the figure that is being dragged.
-    public var pulled: PoseHandle? { if case .pose(let h, _, _) = drag { h } else { nil } }
+    public var pulled: PoseHandle? { if case .pose(let h, _, _, _) = drag { h } else { nil } }
 
     /// The viewfinder can be moved while it is shown for editing.
     public var showsFinder = false
@@ -102,6 +102,11 @@ public enum CanvasEvent: Sendable {
     public func handle(_ event: CanvasEvent) {
         switch event {
         case .tap(let p):
+            if showsHandles, let h = handle(near: p, within: 16) {
+                model.inspect(at: nil)
+                if model.locked.contains(h.handle) { model.locked.remove(h.handle) } else { model.locked.insert(h.handle) }
+                return
+            }
             let id = ResolvedScene(model.spec, detail: 48).form(at: frame.plate(p))
             // A figure answers with the name of the part. Anything else is only selected.
             model.inspect(at: id.flatMap { model.spec[form: $0] }?.shape.isFigure == true ? frame.plate(p) : nil)
@@ -123,6 +128,13 @@ public enum CanvasEvent: Sendable {
         }
     }
 
+    /// The point of a figure under a finger or pointer. Nothing while the figure is not being posed.
+    private func handle(near touch: CGPoint, within reach: Double) -> (handle: PoseHandle, place: V3)? {
+        let c = Projector(model.spec.camera)
+        let near = model.poseHandles.compactMap { h in c.project(h.place).map { (h, hypot(frame.view($0).x - touch.x, frame.view($0).y - touch.y)) } }.min { $0.1 < $1.1 }
+        return near.flatMap { $0.1 < reach ? $0.0 : nil }
+    }
+
     private func begin(_ p: V2, touch: CGPoint) {
         model.beginEditing()
         if showsFinder, let v = model.viewfinder {
@@ -140,10 +152,8 @@ public enum CanvasEvent: Sendable {
             return
         }
         if showsHandles, model.isPosing {
-            let c = Projector(model.spec.camera)
-            let near = model.poseHandles.compactMap { h in c.project(h.place).map { (h.handle, h.place, hypot(frame.view($0).x - touch.x, frame.view($0).y - touch.y)) } }.min { $0.2 < $1.2 }
-            if let near, near.2 < 30 {
-                drag = .pose(near.0, depth: c.depth(near.1), contacts: model.contacts)
+            if let near = handle(near: touch, within: 30) {
+                drag = .pose(near.handle, depth: Projector(model.spec.camera).depth(near.place), contacts: model.contacts, locks: model.holds(but: near.handle))
                 return
             }
             // Beside the handles the camera moves, so that a figure can be looked at from all sides while it is posed.
@@ -204,11 +214,11 @@ public enum CanvasEvent: Sendable {
             model.edit { $0[light: id] = l }
             return
         }
-        if case .pose(let handle, let depth, let contacts) = drag {
+        if case .pose(let handle, let depth, let contacts, let locks) = drag {
             // Across the picture at the depth of the joint.
             let c = Projector(model.spec.camera), r = c.ray(through: p), k = dot(r.direction, c.forward)
             guard k > 1e-3 else { return }
-            model.pull(handle, to: r.origin + r.direction * ((depth - c.depth(r.origin)) / k), contacts: contacts)
+            model.pull(handle, to: r.origin + r.direction * ((depth - c.depth(r.origin)) / k), contacts: contacts, locks: locks)
             return
         }
         guard let id = model.selection, var f = model.selectedForm else { return }

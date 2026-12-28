@@ -130,7 +130,7 @@ public final class BodyModel: Sendable {
                 add(basis, r, k * basisScale[r])
             }
             for (i, name) in controlNames.enumerated() {
-                let x = Float((shape.controls[name] ?? 0).clamped(-1, 1)), side = x < 0 ? 2 * i + 1 : 2 * i
+                let x = shape.amount(name), side = x < 0 ? 2 * i + 1 : 2 * i
                 add(controls, side, abs(x) * controlScale[side])
             }
         }
@@ -152,7 +152,7 @@ public final class BodyModel: Sendable {
         let c = coefficients(shape), rank = basisScale.count
         var out = (0..<rank).map { r in c.indices.reduce(Float(0)) { $0 + c[$1] * projection[$1 * rank + r] } * basisScale[r] }
         for (i, name) in controlNames.enumerated() {
-            let x = Float((shape.controls[name] ?? 0).clamped(-1, 1))
+            let x = shape.amount(name)
             out.append(max(x, 0) * controlScale[2 * i])
             out.append(max(-x, 0) * controlScale[2 * i + 1])
         }

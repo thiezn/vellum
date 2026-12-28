@@ -57,10 +57,16 @@ extension LabModel {
         f.transform.position = t.point(stance.pelvis)
     }
 
+    /// Where the locked handles are now, all but the one that is being pulled.
+    func holds(but handle: PoseHandle) -> Poser.Locks {
+        guard let s = selectedFigure, let stance else { return Poser.Locks() }
+        return Poser(s.shape).locks(locked.subtracting([handle]), in: stance)
+    }
+
     /// One step of dragging a handle towards a place in the scene.
-    func pull(_ handle: PoseHandle, to world: V3, contacts: [Contact]) {
+    func pull(_ handle: PoseHandle, to world: V3, contacts: [Contact], locks: Poser.Locks) {
         guard var f = selectedForm, let s = selectedFigure, let stance else { return }
-        let next = Poser(s.shape).dragged(handle, to: Self.ground(f).inversePoint(world), from: stance, contacts: contacts, steps: 3)
+        let next = Poser(s.shape).dragged(handle, to: Self.ground(f).inversePoint(world), from: stance, contacts: contacts, locks: locks, steps: 3)
         put(next, in: &f, s)
         edit { $0[form: f.id] = f }
     }
