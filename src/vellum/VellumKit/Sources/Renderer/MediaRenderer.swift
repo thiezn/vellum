@@ -23,7 +23,7 @@ public struct DrawingLayer: Hashable, Sendable {
     }
 }
 
-/// Draws strokes as pencil, ballpoint or charcoal on paper.
+/// Draws strokes in a medium on paper.
 @MainActor
 public final class MediaRenderer {
     public let device: any MTLDevice
@@ -47,6 +47,7 @@ public final class MediaRenderer {
         var mark: SIMD4<Float>
         var response: SIMD4<Float>
         var view: SIMD4<Float>
+        var nib: SIMD4<Float>
     }
 
     public init(device: (any MTLDevice)? = MTLCreateSystemDefaultDevice()) throws {
@@ -145,9 +146,10 @@ public final class MediaRenderer {
     }
 
     func encode(_ layers: [DrawingLayer], medium: Medium, aspect: Double, pixelHeight: Double, showsPaper: Bool, into e: any MTLRenderCommandEncoder) throws {
+        let angle = medium.nibAngle.radians, nib = SIMD4(Float(cos(angle)), Float(sin(angle)), Float(medium.nib), Float(medium.pool))
         let view = SIMD4(Float(aspect), Float(pixelHeight), 0, 0), markScale = FrameSpec.markScale(aspect: aspect)
         if showsPaper {
-            var u = Uniforms(ink: SIMD4(Self.paperColour.float, 1), mark: SIMD4(1, Float(420 / markScale), 0, 1), response: .zero, view: view)
+            var u = Uniforms(ink: SIMD4((medium.paper ?? Self.paperColour).float, 1), mark: SIMD4(1, Float(420 / markScale), 0, 1), response: .zero, view: view, nib: nib)
             e.setRenderPipelineState(sheet)
             e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 1)
             e.setFragmentTexture(paper, index: 0)
@@ -160,7 +162,7 @@ public final class MediaRenderer {
             var u = Uniforms(ink: SIMD4((l.tint ?? medium.ink).float, Float(l.opacity)),
                              mark: SIMD4(Float(medium.grain), Float(1 / (medium.grainSize * markScale)), Float(medium.softness), Float(medium.density)),
                              response: SIMD4(Float(medium.widthFromPressure), Float(medium.toneFromPressure), Float(medium.wobble), Float(l.progress)),
-                             view: SIMD4(view.x, view.y, Float(medium.width * markScale), 0))
+                             view: SIMD4(view.x, view.y, Float(medium.width * markScale), 0), nib: nib)
             e.setVertexBuffer(v, offset: 0, index: 0)
             e.setVertexBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 1)
             e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 1)

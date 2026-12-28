@@ -27,16 +27,29 @@ struct SceneExplorer: View {
     @State private var isShowing = true
     @State private var isFramed = false
     @State private var problem: String?
+    @State private var isLarge = false
+    @State private var size = CGSize.zero
+    @Environment(\.dismiss) private var dismiss
     let overlays: [Overlay]
-    private let start: SceneSpec
+    /// Whether this one fills the window, opened from a small one that shares its scene.
+    private let fills: Bool
 
     init(scene: SceneSpec, overlays: [Overlay]) {
         let m = LabModel(scene)
         m.show(overlays)
-        start = scene
         self.overlays = overlays
+        fills = false
         _model = State(initialValue: m)
         _interaction = State(initialValue: LabInteraction(m))
+    }
+
+    private init(large model: LabModel, overlays: [Overlay], isShowing: Bool) {
+        self.overlays = overlays
+        fills = true
+        _model = State(initialValue: model)
+        _interaction = State(initialValue: LabInteraction(model))
+        _isShowing = State(initialValue: isShowing)
+        _isFramed = State(initialValue: true)
     }
 
     var body: some View {
@@ -63,18 +76,30 @@ struct SceneExplorer: View {
                 if !model.study.zones.isEmpty { CalloutLabels(callouts: model.study.zones.map(\.callout), frame: frame, free: frame.rect.insetBy(dx: 0, dy: 10)) }
             }
             .onChange(of: g.size, initial: true) { _, size in
+                self.size = size
                 guard size.height > 8 else { return }
                 model.setView(aspect: size.width / size.height)
                 if !isFramed { isFramed = true; model.frameIfCropped() }
             }
         }
         .environment(\.colorScheme, .light)
+        // Back from the large view, which shaped the picture to its own size.
+        .onAppear { if size.height > 8 { model.setView(aspect: size.width / size.height) } }
+        .navigationDestination(isPresented: $isLarge) {
+            SceneExplorer(large: model, overlays: overlays, isShowing: isShowing).ignoresSafeArea(edges: .bottom).navigationTitle("Explore")
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
+        }
         .overlay(alignment: .bottomTrailing) {
             HStack(spacing: 8) {
                 if model.canUndo { Button("Start again", systemImage: "arrow.counterclockwise") { while model.canUndo { model.undo() } } }
                 if !overlays.isEmpty {
                     Button(isShowing ? "Hide the lesson" : "Show the lesson", systemImage: isShowing ? "eye" : "eye.slash") { isShowing.toggle(); model.show(isShowing ? overlays : []) }
                 }
+                Button(fills ? "Back to the page" : "Fill the window", systemImage: fills ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") { if fills { dismiss() } else { isLarge = true } }
+                    .keyboardShortcut(fills ? .cancelAction : KeyboardShortcut("f", modifiers: [.command, .control, .shift]))
+                    .help(fills ? "Back to the page" : "Fill the window with this scene")
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.glass)

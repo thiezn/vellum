@@ -93,8 +93,12 @@ case "tone":
         print(Dictionary(grouping: edges.runs, by: \.quality).mapValues { $0.reduce(0) { $0 + $1.points.pathLength } })
         print(hatch.count, "hatch lines")
         let media = try MediaRenderer()
+        for style in HatchStyle.allCases {
+            let tone = time(style.rawValue) { hatcher.strokes(style) }
+            save(try await media.image([DrawingLayer(tone + drawing.visible(lines))], medium: .pencil, aspect: aspect, height: 1100), "hatch-\(name)-\(style.rawValue)")
+        }
         for m in Medium.all {
-            save(try await media.image([DrawingLayer(hatch + drawing.visible(lines))], medium: m, aspect: aspect, height: 900), "media-\(name)-\(m.id)")
+            save(try await media.image([DrawingLayer(m.lights == nil ? [] : hatcher.lights(), tint: m.lights), DrawingLayer(hatch + drawing.visible(lines))], medium: m, aspect: aspect, height: 900), "media-\(name)-\(m.id)")
         }
     }
 case "pack-props":

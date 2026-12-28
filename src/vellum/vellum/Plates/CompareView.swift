@@ -33,8 +33,7 @@ struct CompareView: View {
                     Toggle("Three values", isOn: $showsValues)
                     Toggle("Thirds", isOn: $showsThirds)
                 }
-                .toggleStyle(.button)
-                .buttonStyle(.glass)
+                .toggleStyle(.onOff)
                 Text("Look at both from a distance, or squint. Which one shows its subject first?").font(.subheadline).foregroundStyle(Theme.quiet)
             }
         }

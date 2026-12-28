@@ -5,6 +5,7 @@ struct MediumUniforms {
     float4 mark;        // grain, 1 / grain size, softness, density
     float4 response;    // width from pressure, tone from pressure, wobble, progress 0...1
     float4 view;        // aspect, pixels per plate height, width scale, 0
+    float4 nib;         // xy direction of the edge, how flat it is, pooling
 };
 
 struct MarkVertex {
@@ -28,7 +29,9 @@ struct MarkOut {
 vertex MarkOut markVertex(uint i [[vertex_id]], device const MarkVertex *v [[buffer(0)]], constant MediumUniforms &m [[buffer(1)]]) {
     MarkVertex a = v[i];
     float swell = mix(1.0f, a.mark.z, m.response.x);
-    float halfPixels = max(a.mark.y * swell * m.view.z * m.view.y, 0.35f);
+    // An edge leaves its full width only when pulled across itself.
+    float open = mix(1.0f, abs(dot(a.place.zw, m.nib.xy)), m.nib.z);
+    float halfPixels = max(a.mark.y * swell * open * m.view.z * m.view.y, 0.35f);
     // A pixel of margin for a smooth edge.
     float reach = halfPixels + 1;
     float2 p = a.place.xy + a.place.zw * a.mark.x * reach / m.view.y;
@@ -66,8 +69,12 @@ fragment float4 markFragment(MarkOut in [[stage_in]], constant MediumUniforms &m
     // Light pressure touches only the peaks; more pressure reaches into the valleys.
     float reach = mix(1.25f, height * 1.5f + press * 0.85f - 0.62f, m.mark.x);
     float contact = smoothstep(0.0f, 0.7f, reach);
-    float tone = in.tone * mix(1.0f, press, m.response.y);
+    // Ink has no greys: a pen answers with width instead.
+    float tone = mix(in.tone, 1.0f, m.nib.z * 0.75f) * mix(1.0f, press, m.response.y);
     float a = saturate(body * contact * tone * m.mark.w * (1 + 0.5f * m.mark.x)) * m.ink.a;
+    // Wet ink dries darkest at the rim of a wide line and lets paper shine through in the middle.
+    float rim = smoothstep(0.35f, 0.95f, across), flow = tooth(paper, in.plate, m.mark.y * 0.16f);
+    a *= 1 - m.nib.w * saturate((in.halfPixels - 1.2f) / 3) * (1 - rim) * (0.35f + 0.65f * flow);
     return float4(m.ink.rgb * a, a);
 }
 

@@ -31,7 +31,8 @@ import simd
     public var selectedLight: Int?
     public var tool = Tool.move
     public var look = Look.shaded { didSet { refreshStudy() } }
-    public var medium = Medium.pencil
+    public var medium = Medium.pencil { didSet { refreshStudy() } }
+    public var hatch = HatchStyle.form { didSet { refreshStudy() } }
     /// Build values with hatching in the drawing.
     public var drawsTone = true { didSet { refreshStudy() } }
     public var showsHorizon = true
@@ -324,13 +325,15 @@ import simd
 
     private var options: StudyOptions {
         var l: Set<StudyOptions.Layer> = []
-        if look != .shaded { l.formUnion([.lines, .shadowEdges]); if drawsTone && look == .lines { l.insert(.tone) } }
+        if look != .shaded { l.formUnion([.lines, .shadowEdges]); if drawsTone && look == .lines { l.insert(.tone) }; if drawsTone, medium.lights != nil { l.insert(.lights) } }
         if showsHiddenEdges { l.insert(.hidden) }
         if showsCrossContours { l.insert(.crossContours) }
         if showsEdges { l.insert(.edges) }
         if showsLightRays { l.insert(.light) }
         if showsZones { l.insert(.zones) }
-        return StudyOptions(l, formID: selection, isQuick: gestureStart != nil, valueSteps: look == .lines ? 0 : valueSteps)
+        var o = StudyOptions(l, formID: selection, isQuick: gestureStart != nil, valueSteps: look == .lines ? 0 : valueSteps)
+        o.hatch = hatch
+        return o
     }
 
     private func refreshStudy() {

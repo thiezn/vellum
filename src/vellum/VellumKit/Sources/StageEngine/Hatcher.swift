@@ -3,7 +3,45 @@ import Geometry
 import SceneCore
 import simd
 
-/// Builds tone from lines that follow the form.
+/// A way of building tone. Each has its own effect: see `effect`.
+public enum HatchStyle: String, Codable, Hashable, Sendable, CaseIterable, Identifiable {
+    /// Lines that wrap around the form.
+    case form
+    /// Straight lines in one direction over everything, closer together where it is darker.
+    case parallel
+    /// Straight lines, crossed by a second and a third set where it is darker.
+    case crossed
+    /// Dots, closer together where it is darker.
+    case dots
+    public var id: Self { self }
+
+    public var title: String {
+        switch self {
+        case .form: "Around the form"
+        case .parallel: "One direction"
+        case .crossed: "Crossed"
+        case .dots: "Dots"
+        }
+    }
+    public var symbol: String {
+        switch self {
+        case .form: "rotate.3d"
+        case .parallel: "line.diagonal"
+        case .crossed: "number"
+        case .dots: "circle.dotted"
+        }
+    }
+    public var effect: String {
+        switch self {
+        case .form: "Curved lines turn with the surface, so they describe volume and value at once."
+        case .parallel: "Every line runs the same way. The picture stays calm and full of light, and the values do all the work."
+        case .crossed: "Each darker value adds a set of lines at another angle. Slow, but deep and easy to control."
+        case .dots: "No direction at all, only density. Soft transitions, no accents, and a lot of patience."
+        }
+    }
+}
+
+/// Builds tone from lines or dots.
 public struct Hatcher: Sendable {
     public struct Layer: Sendable {
         /// Degrees away from the direction that wraps around the form.
@@ -15,7 +53,16 @@ public struct Hatcher: Sendable {
         public var to: Double
         /// Lightest pressure used.
         public var touch: Double
-        public init(turn: Double, spacing: Double, from: Double, to: Double, touch: Double = 0.3) {
+        /// Direction on the sheet in degrees, for straight lines that ignore the form.
+        public var sheet: Double?
+        /// Spacing at full darkness, as a share of `spacing`.
+        public var tight: Double
+        /// Dots instead of lines.
+        public var isDots: Bool
+        public init(turn: Double = 0, spacing: Double, from: Double, to: Double, touch: Double = 0.3, sheet: Double? = nil, tight: Double = 1, isDots: Bool = false) {
+            self.sheet = sheet
+            self.tight = tight
+            self.isDots = isDots
             self.turn = turn
             self.spacing = spacing
             self.from = from
@@ -26,10 +73,24 @@ public struct Hatcher: Sendable {
 
     /// Three layers that together span the values from half-light to the deepest shadow.
     public static let fullValue = [
-        Layer(turn: 0, spacing: 0.0085, from: 0.24, to: 0.62),
-        Layer(turn: 38, spacing: 0.0095, from: 0.44, to: 0.78),
-        Layer(turn: -34, spacing: 0.0105, from: 0.62, to: 0.92),
+        Layer(turn: 0, spacing: 0.0095, from: 0.24, to: 0.6, touch: 0.4),
+        Layer(turn: 38, spacing: 0.0105, from: 0.44, to: 0.76, touch: 0.4),
+        Layer(turn: -34, spacing: 0.0115, from: 0.62, to: 0.9, touch: 0.4),
     ]
+
+    public static func layers(_ style: HatchStyle) -> [Layer] {
+        switch style {
+        case .form: fullValue
+        case .parallel: [Layer(spacing: 0.0135, from: 0.2, to: 0.76, touch: 0.45, sheet: -52, tight: 0.3)]
+        case .crossed: [
+            Layer(spacing: 0.0105, from: 0.22, to: 0.6, touch: 0.45, sheet: -45),
+            Layer(spacing: 0.0105, from: 0.4, to: 0.72, touch: 0.45, sheet: 45),
+            Layer(spacing: 0.0105, from: 0.56, to: 0.84, touch: 0.45, sheet: 0),
+            Layer(spacing: 0.0105, from: 0.72, to: 0.95, touch: 0.45, sheet: 90),
+        ]
+        case .dots: [Layer(spacing: 0.0145, from: 0.2, to: 0.8, touch: 0.65, tight: 0.25, isDots: true)]
+        }
+    }
 
     let scene: ResolvedScene
     let field: LightField
@@ -100,7 +161,21 @@ public struct Hatcher: Sendable {
     }
 
     /// Full tone in several layers. Lines are ordered form by form, light layers first.
-    public func strokes(_ layers: [Layer] = Hatcher.fullValue, seed: UInt64 = 1) -> [Stroke] {
+    public func strokes(_ style: HatchStyle = .form, seed: UInt64 = 1) -> [Stroke] { strokes(Self.layers(style), seed: seed) }
+
+    /// White chalk where the light falls fullest, for drawings on toned paper. The ground stays bare.
+    public func lights(seed: UInt64 = 5) -> [Stroke] {
+        let own = field.form.indices.filter { field.form[$0] >= 0 && scene.forms[Int(field.form[$0])].id != ResolvedScene.groundID }.map { Double(field.lightness[$0]) }.sorted()
+        guard let most = own.last, own.count > 50 else { return [] }
+        // Only the lightest part of what is there, so that a dark object gets a small highlight and no white coat.
+        let start = max(own[own.count * 7 / 10], most * 0.72, 42), full = max(most, start + 4)
+        return lines(Layer(turn: 0, spacing: 0.0075, from: 0.02, to: 1, touch: 0.25), seed: seed) { i, p in
+            guard scene.forms[Int(field.form[i])].id != ResolvedScene.groundID else { return 0 }
+            return ((1 - darkness(at: p, like: i)) * 100 - start) / (full - start)
+        }
+    }
+
+    public func strokes(_ layers: [Layer], seed: UInt64 = 1) -> [Stroke] {
         layers.enumerated().flatMap { k, l in lines(l, seed: seed &+ UInt64(k)) { darkness(at: $1, like: $0) } }
     }
 
@@ -117,6 +192,8 @@ public struct Hatcher: Sendable {
     /// Evenly spaced lines through a direction field (after Jobard and Lefer, 1997).
     private func lines(_ layer: Layer, seed: UInt64, tone: (Int, V2) -> Double) -> [Stroke] {
         let scale = FrameSpec.markScale(aspect: field.aspect)
+        guard !layer.isDots else { return dots(layer, seed: seed, tone: tone) }
+        let straight = layer.sheet.map { V2(cos($0.radians), sin($0.radians)) }
         let cell = layer.spacing * scale, columns = Int(field.aspect / cell) + 2, rows = Int(1 / cell) + 2
         var grid = [[(V2, Int)]](repeating: [], count: columns * rows)
         func isFree(_ p: V2, _ distance: Double, form: Int, line: Int) -> Bool {
@@ -133,16 +210,19 @@ public struct Hatcher: Sendable {
         let step = 0.0032 * scale
         var rng = SeededRandom(seed: seed), out: [(Int, Stroke)] = [], line = 0
 
+        /// Room that a line keeps here: less where it is darker.
+        func gap(_ d: Double) -> Double { cell * (1 - (1 - layer.tight) * ((d - layer.from) / (layer.to - layer.from)).clamped(0, 1)) }
+
         func trace(from start: V2, _ first: Int, sign: Double, limit: Double) -> [StrokePoint] {
             var p = start, i = first, points: [StrokePoint] = [], last: V2?, walked = 0.0
             while walked < limit {
-                guard let j = field.index(at: p), field.form[j] == field.form[first], dot(field.normal[i], field.normal[j]) > 0.8 else { break }
+                guard let j = field.index(at: p), field.form[j] == field.form[first], straight != nil || dot(field.normal[i], field.normal[j]) > 0.8 else { break }
                 i = j
                 let d = tone(i, p)
-                guard d > layer.from, var v = direction(i, turn: layer.turn) else { break }
+                guard d > layer.from, var v = straight ?? direction(i, turn: layer.turn) else { break }
                 if let last { if dot(v, last) < 0 { v = -v } } else { v *= sign }
                 if let last, dot(v, last) < 0.5 { break }
-                guard isFree(p, cell * 0.55, form: Int(field.form[first]), line: line) else { break }
+                guard isFree(p, gap(d) * (straight == nil ? 0.55 : 0.8), form: Int(field.form[first]), line: line) else { break }
                 let strength = ((d - layer.from) / (layer.to - layer.from)).clamped(0, 1)
                 points.append(StrokePoint(p, layer.touch + (1 - layer.touch) * strength))
                 last = v
@@ -152,13 +232,17 @@ public struct Hatcher: Sendable {
             return points
         }
 
-        // Start lines all over the picture, in a scan with a little scatter so that no pattern shows.
-        for row in 0..<rows {
-            for column in 0..<columns {
-                let p = V2((Double(column) + rng.unit()) * cell, (Double(row) + rng.unit()) * cell)
-                guard let i = field.index(at: p), field.form[i] >= 0, tone(i, p) > layer.from, isFree(p, cell * 0.92, form: Int(field.form[i]), line: -1) else { continue }
+        // Start lines all over the picture, in a scan with a little scatter so that no pattern shows. Where the tone
+        // asks for closer lines the scan is finer too.
+        let fine = cell * layer.tight, across = Int(field.aspect / fine) + 2
+        for row in 0..<(Int(1 / fine) + 2) {
+            for column in 0..<across {
+                let p = V2((Double(column) + rng.unit()) * fine, (Double(row) + rng.unit()) * fine)
+                guard let i = field.index(at: p), field.form[i] >= 0 else { continue }
+                let d = tone(i, p)
+                guard d > layer.from, isFree(p, gap(d) * 0.92, form: Int(field.form[i]), line: -1) else { continue }
                 line += 1
-                let reach = rng.value(0.07...0.16) * scale
+                let reach = (straight == nil ? rng.value(0.09...0.19) : rng.value(0.12...0.26)) * scale
                 let ahead = trace(from: p, i, sign: 1, limit: reach), back = trace(from: p, i, sign: -1, limit: reach)
                 var points = Array(back.dropFirst().reversed()) + ahead
                 guard points.count > 3 else { continue }
@@ -168,6 +252,35 @@ public struct Hatcher: Sendable {
                 for k in points.indices { points[k].pressure *= min(1, 0.35 + 0.65 * Double(min(k, n - 1 - k)) / 5) }
                 out.append((Int(field.form[i]), Stroke(points, role: .hatch, formID: scene.forms[Int(field.form[i])].id)))
             }
+        }
+        return out.enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.map(\.element.1)
+    }
+
+    /// Dots that keep a distance which shrinks as the tone darkens.
+    private func dots(_ layer: Layer, seed: UInt64, tone: (Int, V2) -> Double) -> [Stroke] {
+        let scale = FrameSpec.markScale(aspect: field.aspect), most = layer.spacing * scale, least = most * layer.tight
+        let columns = Int(field.aspect / least) + 2, rows = Int(1 / least) + 2
+        var grid = [V2?](repeating: nil, count: columns * rows), rng = SeededRandom(seed: seed), out: [(Int, Stroke)] = []
+        // A coarse to fine order would show rings, so places are tried in a shuffled order instead.
+        var tries = Array(0..<(columns * rows * 2))
+        tries.shuffle(using: &rng)
+        for t in tries {
+            let k = t % (columns * rows), p = V2((Double(k % columns) + rng.unit()) * least, (Double(k / columns) + rng.unit()) * least)
+            guard let i = field.index(at: p), field.form[i] >= 0 else { continue }
+            let d = tone(i, p)
+            guard d > layer.from else { continue }
+            let dark = ((d - layer.from) / (layer.to - layer.from)).clamped(0, 1), room = most * pow(layer.tight, dark), reach = Int((room / least).rounded(.up)), cx = Int(p.x / least), cy = Int(p.y / least)
+            var isFree = true
+            search: for y in max(cy - reach, 0)...min(cy + reach, rows - 1) {
+                for x in max(cx - reach, 0)...min(cx + reach, columns - 1) {
+                    if let q = grid[y * columns + x], distance_squared(p, q) < room * room { isFree = false; break search }
+                }
+            }
+            guard isFree, cx < columns, cy < rows else { continue }
+            grid[cy * columns + cx] = p
+            let press = layer.touch + (1 - layer.touch) * dark, r = StrokeRole.hatch.width * 0.85 * press * scale, lean = V2(0.8, -0.6)
+            // Pressure that swells and fades makes a short touch round.
+            out.append((Int(field.form[i]), Stroke([(-1.0, 0.25), (-0.6, 0.8), (0, 1), (0.6, 0.8), (1, 0.25)].map { StrokePoint(p + lean * (r * $0.0), $0.1 * press) }, role: .hatch, weight: 1.75, strength: 1.2, formID: scene.forms[Int(field.form[i])].id)))
         }
         return out.enumerated().sorted { ($0.element.0, $0.offset) < ($1.element.0, $1.offset) }.map(\.element.1)
     }

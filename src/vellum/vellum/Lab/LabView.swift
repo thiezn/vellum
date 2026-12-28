@@ -33,6 +33,7 @@ struct LabView: View {
     @State private var isNaming = false
     @State private var name = ""
     @State private var note: String?
+    @ChosenMarks private var marks
     @Environment(\.modelContext) private var context
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -121,6 +122,9 @@ struct LabView: View {
             #endif
         }
         .task(id: freeArea) { await slide() }
+        .onAppear { model.medium = marks.medium; model.hatch = marks.hatch }
+        .onChange(of: model.medium) { marks.medium = $1 }
+        .onChange(of: model.hatch) { marks.hatch = $1 }
         .ignoresSafeArea()
         .overlay(alignment: width == .compact ? .bottom : .bottomTrailing) { controls(guide) }
         .navigationTitle(title)
@@ -159,7 +163,7 @@ struct LabView: View {
             SceneView(model.spec, accent: Theme.sanguine, values: model.valueSteps > 1 ? model.study.values : nil, isResting: drapery.progress != nil) { problem = $0.localizedDescription }
                 .opacity(model.look == .lines ? 0 : model.look == .both ? 0.55 : 1)
             if model.look != .shaded {
-                DrawingView([DrawingLayer(model.study.tone), DrawingLayer(model.study.shadowEdges, opacity: 0.8), DrawingLayer(model.study.lines)], medium: model.medium, aspect: model.spec.camera.frame.aspect, showsPaper: model.look == .lines) { problem = $0.localizedDescription }
+                DrawingView([DrawingLayer(model.study.lights, tint: model.medium.lights), DrawingLayer(model.study.tone), DrawingLayer(model.study.shadowEdges, opacity: 0.8), DrawingLayer(model.study.lines)], medium: model.medium, aspect: model.spec.camera.frame.aspect, showsPaper: model.look == .lines) { problem = $0.localizedDescription }
             }
         }
             .frame(width: frame.rect.width, height: frame.rect.height)
@@ -239,7 +243,7 @@ struct LabView: View {
                     }
                         .padding(18)
                         .frame(maxWidth: 380)
-                        .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                        .glassEffect(.regular.tint(Theme.paper.opacity(0.6)), in: .rect(cornerRadius: 28))
                         .transition(.opacity)
                 }
                 HStack(spacing: 4) {
@@ -264,7 +268,7 @@ struct LabView: View {
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 5)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffect(.regular.tint(Theme.paper.opacity(0.6)).interactive(), in: .capsule)
             }
         }
         .padding()
@@ -292,12 +296,11 @@ struct LabView: View {
     }
 
     #if DEBUG
-    /// Launch arguments for screenshots, such as -look lines -medium charcoal -show zones,rays -values 3 -day YES
+    /// Launch arguments for screenshots, such as -look lines -medium chalks -hatch crossed -show zones,rays -values 3 -day YES
     private static func prepare(_ m: LabModel) {
         let d = UserDefaults.standard
         if let show = d.string(forKey: "show") { m.show(show.split(separator: ",").compactMap { Overlay(rawValue: $0 == "contours" ? "crossContours" : $0 == "rays" ? "light" : String($0)) }) }
         if let l = d.string(forKey: "look").flatMap(LabModel.Look.init) { m.look = l }
-        if let x = Medium.all.first(where: { $0.id == d.string(forKey: "medium") }) { m.medium = x }
         if d.integer(forKey: "select") > 0 { m.selection = d.integer(forKey: "select") }
         if d.bool(forKey: "day") { m.setDaylight(true) }
         if d.integer(forKey: "values") > 0 { m.valueSteps = d.integer(forKey: "values") }

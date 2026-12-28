@@ -105,8 +105,10 @@ public struct StageBuilder: Sendable {
     /// The basic forms of each object: a prop is made of several, everything else is its own.
     let parts: [(owner: FormSpec, forms: [FormSpec])]
     let subjects: [Subject]
+    let hatch: HatchStyle
 
-    public init(_ spec: SceneSpec, quality: LightField.Quality = .fine) {
+    public init(_ spec: SceneSpec, quality: LightField.Quality = .fine, hatch: HatchStyle = .form) {
+        self.hatch = hatch
         self.spec = spec
         scene = ResolvedScene(spec)
         drawing = LineDrawing(scene)
@@ -114,6 +116,17 @@ public struct StageBuilder: Sendable {
         scale = FrameSpec.markScale(aspect: spec.camera.frame.aspect)
         subjects = Self.subjects(spec, scene.projector)
         parts = spec.forms.map { f in (f, f.parts) }
+    }
+
+    /// All values in the chosen hatching.
+    public func fullTone() -> [Stroke] { Hatcher(scene, field, axis: axes).strokes(hatch) }
+    /// White chalk for toned paper.
+    public func lights() -> [Stroke] { Hatcher(scene, field, axis: axes).lights() }
+
+    /// The lines that build what is in the scene, whatever that is: a figure from its gesture, a box from its edges.
+    public func buildingLines() -> [Stroke] {
+        let kinds = StageKind.standard(for: spec).filter { [.forms, .construction, .gesture, .bigMasses, .limbs, .folds].contains($0) }
+        return kinds.flatMap { stage($0).strokes }
     }
 
     public func stages(_ kinds: [StageKind]) -> [Stage] { kinds.map(stage) }
@@ -154,7 +167,7 @@ public struct StageBuilder: Sendable {
         case .depthOrder: depthOrder()
         case .thumbnails: thumbnails()
         case .formats: formats()
-        case .fullValue: Stage(id: kind.rawValue, title: "Full value", note: "Let halftones turn the form into the shadow. Follow the form with your strokes and keep the darkest dark for the core shadow and the contact.", strokes: Hatcher(scene, field, axis: axes).strokes())
+        case .fullValue: Stage(id: kind.rawValue, title: "Full value", note: "Let halftones turn the form into the shadow. Follow the form with your strokes and keep the darkest dark for the core shadow and the contact.", strokes: fullTone())
         }
     }
 

@@ -128,13 +128,8 @@ struct LabPanel: View {
             .pickerStyle(.segmented)
             .labelsHidden()
         if model.look != .shaded {
-            HStack {
-                Picker("Medium", selection: $model.medium) { ForEach(Medium.all) { Text($0.name).tag($0) } }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
-                Spacer()
-                if model.look == .lines { Toggle("Tone", isOn: $model.drawsTone).toggleStyle(.button) }
-            }
+            MarksMenu(medium: $model.medium, hatch: $model.hatch, showsHatch: model.look == .lines && model.drawsTone)
+            if model.look == .lines { Toggle("Hatch the values", isOn: $model.drawsTone) }
         }
         Picker("Values", selection: $model.valueSteps) {
             Text("All").tag(0).accessibilityLabel("All values")

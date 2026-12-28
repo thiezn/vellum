@@ -75,7 +75,7 @@ struct FigurePanel: View {
         HStack {
             Button("Mirror", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") { model.mirrorPose() }
             Spacer()
-            if f.part == .body { Toggle("Balance", systemImage: "scalemass", isOn: $model.showsBalance).toggleStyle(.button) }
+            if f.part == .body { Toggle("Balance", systemImage: "scalemass", isOn: $model.showsBalance).toggleStyle(.onOff) }
         }
         .buttonStyle(.bordered)
         .controlSize(.small)

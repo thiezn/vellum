@@ -31,7 +31,7 @@ public enum StrokeRole: String, Codable, Hashable, Sendable, CaseIterable {
         case .crease: 0.0027
         case .intersection: 0.0030
         case .shadowEdge: 0.0018
-        case .hatch: 0.0019
+        case .hatch: 0.0021
         }
     }
 
@@ -48,7 +48,7 @@ public enum StrokeRole: String, Codable, Hashable, Sendable, CaseIterable {
         case .crease: 0.80
         case .intersection: 0.85
         case .shadowEdge: 0.5
-        case .hatch: 0.68
+        case .hatch: 0.82
         }
     }
 }

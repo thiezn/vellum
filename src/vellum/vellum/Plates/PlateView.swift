@@ -12,10 +12,10 @@ struct PlateView: View {
     let record: PlateRecord
     @State private var showsShading = false
     @State private var showsTone = true
-    @State private var medium = Medium.pencil
+    @ChosenMarks private var marks
     @State private var showsOutline = true
     @State private var showsConstruction = false
-    @State private var layers: (outline: [Stroke], construction: [Stroke], tone: [Stroke]) = ([], [], [])
+    @State private var layers: (outline: [Stroke], construction: [Stroke], tone: [Stroke], lights: [Stroke]) = ([], [], [], [])
     @State private var shaded: CGImage?
     @State private var problem: String?
     @State private var isRenaming = false
@@ -23,6 +23,14 @@ struct PlateView: View {
     @State private var overlay: OverlaySubject?
     @State private var name = ""
     @Environment(\.horizontalSizeClass) private var width
+
+    #if DEBUG
+    /// Launch arguments for screenshots: -construction YES
+    init(record: PlateRecord) {
+        self.record = record
+        if UserDefaults.standard.bool(forKey: "construction") { _showsConstruction = State(initialValue: true) }
+    }
+    #endif
 
     var body: some View {
         Group {
@@ -62,8 +70,8 @@ struct PlateView: View {
                     if showsShading, let shaded {
                         Image(shaded, scale: 1, label: Text("Shaded scene")).resizable().opacity(showsOutline || showsConstruction || showsTone ? 0.55 : 1)
                     }
-                    DrawingView([DrawingLayer(layers.tone, opacity: showsTone ? 1 : 0), DrawingLayer(layers.outline, opacity: showsOutline ? 1 : 0)], medium: medium, aspect: aspect, showsPaper: !showsShading || shaded == nil) { problem = $0.localizedDescription }
-                    if showsConstruction { StrokeCanvas(strokes: layers.construction, frame: frame) }
+                    DrawingView([DrawingLayer(layers.lights, opacity: showsTone && marks.medium.lights != nil ? 1 : 0, tint: marks.medium.lights), DrawingLayer(layers.tone, opacity: showsTone ? 1 : 0), DrawingLayer(layers.outline, opacity: showsOutline ? 1 : 0)], medium: marks.medium, aspect: aspect, showsPaper: !showsShading || shaded == nil) { problem = $0.localizedDescription }
+                    if showsConstruction { StrokeCanvas(strokes: layers.construction, frame: frame, ink: Theme.bluePencil, scale: 1.7) }
                 }
                 .frame(width: height * aspect, height: height)
                 .clipShape(.rect(cornerRadius: 4))
@@ -73,20 +81,19 @@ struct PlateView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.quiet) }
+            MarksMenu(medium: $marks.medium, hatch: $marks.hatch, showsHatch: showsTone)
             HStack {
-                Picker("Medium", selection: $medium) { ForEach(Medium.all) { Text($0.name).tag($0) } }.pickerStyle(.menu).labelsHidden().fixedSize()
                 Toggle("Outline", systemImage: "scribble.variable", isOn: $showsOutline)
                 Toggle("Tone", systemImage: "line.3.horizontal", isOn: $showsTone)
                 Toggle("Render", systemImage: "circle.lefthalf.filled", isOn: $showsShading)
                 Toggle("Construction", systemImage: "point.topleft.down.to.point.bottomright.curvepath", isOn: $showsConstruction)
             }
-            .labelStyle(PlateLabelStyle(isCompact: width == .compact))
-            .toggleStyle(.button)
-            .buttonStyle(.glass)
+            .toggleStyle(OnOffStyle(isCompact: width == .compact))
         }
         .padding()
+        .onChange(of: marks.hatch) { _, h in Task { layers = await Self.layers(scene, h) } }
         .task(id: record.sceneData) {
-            layers = await Self.layers(scene)
+            layers = await Self.layers(scene, marks.hatch)
             do {
                 let height = 1100.0, renderer = try SceneRenderer()
                 // A quick version first, then the fine one.
@@ -97,27 +104,9 @@ struct PlateView: View {
         }
     }
 
-    @concurrent private static func layers(_ scene: SceneSpec) async -> (outline: [Stroke], construction: [Stroke], tone: [Stroke]) {
-        let resolved = ResolvedScene(scene), drawing = LineDrawing(resolved)
-        let lines = drawing.extractor.outlines() + drawing.extractor.intersections()
-        let guide = PerspectiveGuide(scene, forms: Set(scene.forms.map(\.id)))
-        return (drawing.visible(lines), guide.strokes(aspect: scene.camera.frame.aspect) + drawing.hidden(lines), Hatcher(resolved, LightField(resolved)).strokes())
-    }
-}
-
-/// Icon over a small title where there is little room, title alone elsewhere.
-private struct PlateLabelStyle: LabelStyle {
-    let isCompact: Bool
-    func makeBody(configuration: Configuration) -> some View {
-        if isCompact {
-            VStack(spacing: 3) {
-                configuration.icon.frame(height: 18)
-                configuration.title.font(.system(size: 10)).lineLimit(1).fixedSize()
-            }
-            .frame(minWidth: 34)
-        } else {
-            configuration.title
-        }
+    @concurrent private static func layers(_ scene: SceneSpec, _ hatch: HatchStyle) async -> (outline: [Stroke], construction: [Stroke], tone: [Stroke], lights: [Stroke]) {
+        let b = StageBuilder(scene, hatch: hatch)
+        return (b.stage(.contour).strokes, b.buildingLines(), b.fullTone(), b.lights())
     }
 }
 

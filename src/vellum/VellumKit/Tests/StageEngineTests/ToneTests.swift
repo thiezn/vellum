@@ -44,9 +44,9 @@ import simd
         }
     }
 
-    @Test func hatchingFollowsValue() {
-        let field = LightField(scene, .quick), strokes = Hatcher(scene, field).strokes()
-        #expect(strokes.count > 150)
+    @Test(arguments: HatchStyle.allCases) func hatchingFollowsValue(_ style: HatchStyle) {
+        let field = LightField(scene, .quick), strokes = Hatcher(scene, field).strokes(style)
+        #expect(strokes.count > 100)
         // Ink per area must rise with darkness.
         var ink = [Double](repeating: 0, count: 4), area = ink
         func bin(_ i: Int) -> Int? {
@@ -56,7 +56,21 @@ import simd
         for i in field.form.indices { if let b = bin(i) { area[b] += 1 } }
         for s in strokes { for p in s.points { if let i = field.index(at: p.position), let b = bin(i) { ink[b] += p.pressure } } }
         let density = zip(ink, area).filter { $1 > 100 }.map { $0 / $1 }
-        #expect(density == density.sorted(), "\(density)")
+        #expect(density.count > 2 && density == density.sorted(), "\(style): \(density)")
+    }
+
+    /// White chalk and dark hatching never fight over the same place.
+    @Test func whiteChalkStaysInTheLight() {
+        let field = LightField(scene, .quick), lights = Hatcher(scene, field).lights()
+        #expect(lights.count > 20)
+        for p in lights.flatMap(\.points) { if let i = field.index(at: p.position) { #expect(field.lightness[i] > 40 && !field.isShaded(i)) } }
+    }
+
+    /// What builds a figure is its gesture and masses, not a box around it.
+    @Test func buildingLinesFitTheSubject() {
+        let solids = StageBuilder(.basicForms, quality: .quick).buildingLines()
+        #expect(solids.contains { $0.role == .primitive || $0.role == .crossContour } && !solids.contains { $0.role == .convergence })
+        for p in solids.flatMap(\.points) { #expect(p.position.x > -0.1 && p.position.x < 1.5 && p.position.y > -0.1 && p.position.y < 1.1) }
     }
 
     @Test func hatchLinesStayOnTheirForm() {

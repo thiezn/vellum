@@ -5,7 +5,7 @@ import simd
 
 /// Which layers of a study to work out.
 public struct StudyOptions: Hashable, Sendable {
-    public enum Layer: Hashable, Sendable, CaseIterable { case lines, hidden, tone, shadowEdges, crossContours, edges, light, zones }
+    public enum Layer: Hashable, Sendable, CaseIterable { case lines, hidden, tone, shadowEdges, crossContours, edges, light, zones, lights }
     public var layers: Set<Layer>
     /// The form that the light rays and the names belong to.
     public var formID: Int?
@@ -13,6 +13,8 @@ public struct StudyOptions: Hashable, Sendable {
     public var isQuick: Bool
     /// Number of groups to sort the picture's values into, or 0.
     public var valueSteps: Int
+    /// How tone is built.
+    public var hatch = HatchStyle.form
     public init(_ layers: Set<Layer>, formID: Int? = nil, isQuick: Bool = false, valueSteps: Int = 0) {
         self.valueSteps = valueSteps
         self.layers = layers
@@ -26,6 +28,8 @@ public struct Study: Sendable {
     public var lines: [Stroke] = []
     public var hidden: [Stroke] = []
     public var tone: [Stroke] = []
+    /// White chalk, for toned paper.
+    public var lights: [Stroke] = []
     public var shadowEdges: [Stroke] = []
     public var crossContours: [Stroke] = []
     public var edges: [EdgeAnalysis.Run] = []
@@ -39,7 +43,7 @@ public struct Study: Sendable {
         let wanted = options.layers
         guard !wanted.isEmpty || options.valueSteps > 1 else { return }
         let scene = ResolvedScene(spec, detail: options.isQuick ? 48 : 96), drawing = LineDrawing(scene), key = spec.keyLight
-        let needsField = options.valueSteps > 1 || !wanted.isDisjoint(with: [.edges, .tone, .zones])
+        let needsField = options.valueSteps > 1 || !wanted.isDisjoint(with: [.edges, .tone, .zones, .lights])
         let field = needsField ? LightField(scene, options.isQuick ? .quick : .fine) : nil
         if !wanted.isDisjoint(with: [.lines, .hidden, .edges]) {
             let found = drawing.extractor.outlines() + drawing.extractor.intersections()
@@ -54,7 +58,8 @@ public struct Study: Sendable {
         if wanted.contains(.light), let key { light = LightGuide(scene, light: key, formID: options.formID) }
         guard let field else { return }
         if options.valueSteps > 1 { values = ValueGroups(field.lightness, count: options.valueSteps) }
-        if wanted.contains(.tone) { tone = Hatcher(scene, field).strokes() }
+        if wanted.contains(.tone) { tone = Hatcher(scene, field).strokes(options.hatch) }
+        if wanted.contains(.lights) { lights = Hatcher(scene, field).lights() }
         if wanted.contains(.zones), key != nil, let id = options.formID { zones = LightAnalysis(scene, field, formID: id).marks }
     }
 }
