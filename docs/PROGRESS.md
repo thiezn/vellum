@@ -1,7 +1,7 @@
 # Vellum: progress
 
 ## Now
-M7 drawing feedback.
+M8 drapery and export.
 
 ## Done
 - Gate: Xcode MCP server read, built and searched docs; git push verified (2026-12-28).
@@ -31,7 +31,12 @@ M7 drawing feedback.
   - Accepted: `AnalysisTests` (16): the sheet is found within 0.01 mm from exact corners, within 1 mm after 30 looks that are each 1.5 pixels off; marks within 4 pixels from four sides; the right paper size with the table 3% off. In the simulator, with a made-up photo in place of the camera, the outline lies on the page's corners on iPhone and iPad.
   - **Not tested with a real camera:** ARKit does not run in the simulator. Room tracking, the table's height, hiding under the hand, screen rotation, and dragging the corners need a device.
 
+- **M7 Drawing feedback** (2026-12-28). `Critic.review` lays the exercise over the page (whole, then part by part), finds every straight edge, and measures convergence, angles, width against height, sizes and places of parts, direction of limbs, and light against shadow. One strength, at most two things to fix, shown as lines on the drawing; all measurements can be opened. When the outline does not match the exercise it says so and judges nothing. It opens after a photo is kept and from every journal entry.
+  - Accepted: `AnalysisTests` (27) draw exercises with known mistakes and get them back: width within 4%, size within 5%, place within 1% of the height, a leg turned by 12° within 3°, weak convergence, tones in the wrong place; 16 careful drawings get nothing to fix; 5 wrong drawings and an empty page are not judged.
+  - Not tested on real pencil drawings. The limits (`allowed`, `match`) come from made-up ones and may need tuning.
+
 ## How to look at things
+- Feedback: `-sampleJournal YES -open entry -entryShows Feedback -flaw 1.2`.
 - Overlay: `-open drill:form.box.2 -overlayPhoto page | marks -finder marks | hand`, `-panelOpen YES`, `-thenHand YES`.
 - Journal: `-sampleJournal YES -open journal:x -order exercises | places`, `-film YES -play YES`, `-open entry -entryShows Both`; capture: `-open drill:form.box.2 -capture corners | page`.
 - Figures: `-open lab:figure | lab:hand | lab:head -panel figure -body YES`, `-open drill:figure.anatomy.1 -mode steps -stage 3.99 -tapX 0.37 -tapY 0.35`. `vellum-render figure-stages <folder> <bodies|hands|heads> <body> <yaw> <pose>` renders all steps.
@@ -62,6 +67,9 @@ See the milestones in `PLAN.md`.
 - Tiny stray lines can remain near the corner of a seam in `form.joined` drawings.
 
 ## Decisions
+- 2026-12-28: the model on the device may only reword the advice, and each answer is checked (no new numbers, sides or praise). In a test it turned "close by 3°" into "draw the edges 3° to the right", so the measured sentence is always shown as it is.
+- 2026-12-28: no score anywhere. Errors are compared with what a careful hand can do, which is looser for short edges.
+- 2026-12-28: feedback is computed when it is opened (well under a second) and not stored, so better measuring also helps old drawings.
 - 2026-12-28: the overlay uses `ARView` and not `RealityView`, because it needs camera frames, ray casts and people occlusion in one place. Exactly one `OverlayStage` per screen: made in a view's `init` it exists several times and draws nothing.
 - 2026-12-28: when the table is known, the sheet is measured and snapped to a paper size within 9%; before that, A4 is assumed.
 - 2026-12-28: the place of a drawing is off until the learner switches it on. The journal and its photos stay on the device; the map and the first name of a place come from Apple Maps, which then sees the coordinates of that place.

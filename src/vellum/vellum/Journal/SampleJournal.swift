@@ -31,12 +31,14 @@ enum SampleJournal {
     nonisolated private static func sheet(_ id: String, _ seed: UInt64, _ wobble: Double) -> CGImage? {
         guard let d = Course.drill(id) else { return nil }
         let scene = Generator.scene(d, seed: seed), aspect = scene.camera.frame.aspect, page = aspect > 1 ? 2.squareRoot() : 1 / 2.squareRoot()
+        // `-flaw 1.2` draws everything too wide, to see the feedback on it.
+        let asked = UserDefaults.standard.double(forKey: "flaw"), flaw = asked > 0 ? asked : 1
         // Loose lines at first, steadier with practice.
         var rng = SeededRandom(seed: seed + 9)
         let strokes = DrillPreview.finished(d, scene).map { s in
             var t = s
             let a = rng.value(-1...1) * wobble * 0.004, b = V2(rng.value(-1...1), rng.value(-1...1)) * wobble * 0.004
-            t.points = s.points.map { p in var q = p; q.position = V2(p.position.x * cos(a) - p.position.y * sin(a), p.position.x * sin(a) + p.position.y * cos(a)) + b; return q }
+            t.points = s.points.map { p in var q = p; let p = StrokePoint(V2(aspect / 2 + (p.position.x - aspect / 2) * flaw, p.position.y)); q.position = V2(p.position.x * cos(a) - p.position.y * sin(a), p.position.x * sin(a) + p.position.y * cos(a)) + b; return q }
             return t
         }
         let h = page > 1 ? 1000.0 : 1400, w = h * page

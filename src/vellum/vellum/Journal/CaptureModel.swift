@@ -29,7 +29,7 @@ struct PictureFile: Transferable {
 
 /// From a photograph to a page in the journal.
 @Observable final class CaptureModel {
-    enum Step { case source, corners, page }
+    enum Step { case source, corners, page, feedback }
 
     /// One photograph for each: a timed set gives several drawings.
     let subjects: [CaptureSubject]
@@ -41,6 +41,8 @@ struct PictureFile: Transferable {
     var corners = Quad.unit
     private(set) var foundPage = false
     private(set) var isBusy = false
+    /// The entry that was just made, to give feedback on.
+    private(set) var kept: JournalEntry?
     private(set) var page: CGImage?
     var problem: String?
 
@@ -123,6 +125,7 @@ struct PictureFile: Transferable {
     // MARK: Keeping
 
     /// Adds the page to the journal. True when there is nothing left to photograph.
+    /// Keeps the page. True when nothing is left to do.
     func keep(in context: ModelContext) async -> Bool {
         guard let page, let photo else { return false }
         isBusy = true
@@ -135,6 +138,7 @@ struct PictureFile: Transferable {
         entry.longitude = spot?.y
         context.insert(entry)
         do { try context.save() } catch { context.delete(entry); problem = "The page could not be saved. \(error.localizedDescription)"; return false }
+        if subjects.count == 1, entry.scene != nil { kept = entry; step = .feedback; return false }
         return skip()
     }
 

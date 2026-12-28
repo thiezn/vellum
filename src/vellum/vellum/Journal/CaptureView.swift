@@ -27,11 +27,12 @@ struct CaptureView: View {
                 case .source: source
                 case .corners: corners
                 case .page: page
+                case .feedback: if let e = model.kept { FeedbackPane(entry: e, page: model.page).padding(20) }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.paper)
-            .navigationTitle(model.subjects.count > 1 ? "Drawing \(model.index + 1) of \(model.subjects.count)" : "Add to journal")
+            .navigationTitle(model.step == .feedback ? "Feedback" : model.subjects.count > 1 ? "Drawing \(model.index + 1) of \(model.subjects.count)" : "Add to journal")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -48,8 +49,10 @@ struct CaptureView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } }
+        if model.step != .feedback { ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() } } }
         switch model.step {
+        case .feedback:
+            ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
         case .source:
             if model.subjects.count > 1 { ToolbarItem(placement: .primaryAction) { Button("Skip") { if model.skip() { dismiss() } } } }
         case .corners:

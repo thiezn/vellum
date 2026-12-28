@@ -11,7 +11,7 @@ import SwiftUI
 /// One drawing from the journal, beside the exercise it was made from.
 struct EntryView: View {
     @Bindable var entry: JournalEntry
-    enum Show: String, CaseIterable { case drawing = "Drawing", both = "Both", exercise = "Exercise" }
+    enum Show: String, CaseIterable { case drawing = "Drawing", both = "Both", exercise = "Exercise", feedback = "Feedback" }
     @AppStorage("entryShows") private var show = Show.drawing
     @State private var page: CGImage?
     @State private var isEditing = false
@@ -24,17 +24,19 @@ struct EntryView: View {
     var body: some View {
         VStack(spacing: 16) {
             let scene = entry.scene
-            if scene != nil { Picker("Show", selection: $show) { ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 360) }
+            if scene != nil { Picker("Show", selection: $show) { ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 440) }
+            if show == .feedback, scene != nil { FeedbackPane(entry: entry, page: page) } else {
             let layout = isTall ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 24))
             layout {
                 if show != .exercise || scene == nil { ZoomablePage(image: page, title: entry.title) }
                 if show != .drawing, let scene { ExercisePicture(scene: scene, drill: Course.drill(entry.drillID)).frame(maxWidth: .infinity, maxHeight: .infinity) }
             }
             .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isTall = $0 }
-            VStack(spacing: 4) {
+            }
+            if show != .feedback || scene == nil { VStack(spacing: 4) {
                 Text(entry.created, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute()).font(.subheadline).foregroundStyle(.secondary)
                 if !entry.note.isEmpty { Text(entry.note).multilineTextAlignment(.center).frame(maxWidth: 560).textSelection(.enabled) }
-            }
+            } }
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -80,6 +82,8 @@ extension DrillItem {
 struct ZoomablePage: View {
     let image: CGImage?
     let title: String
+    /// Lines to show on the drawing.
+    var marks: [Finding.Mark] = []
     @State private var zoom = 1.0
     @State private var shift = CGSize.zero
     @GestureState private var pinch = 1.0
@@ -90,6 +94,7 @@ struct ZoomablePage: View {
             if let image {
                 let z = (zoom * pinch).clamped(1, 8)
                 Image(image, scale: 1, label: Text("Your drawing, \(title)")).resizable().scaledToFit()
+                    .overlay { if !marks.isEmpty { MarkLayer(marks: marks) } }
                     .clipShape(.rect(cornerRadius: 3))
                     .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
                     .frame(width: g.size.width, height: g.size.height)
