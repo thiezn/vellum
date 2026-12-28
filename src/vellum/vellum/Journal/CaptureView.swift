@@ -37,7 +37,7 @@ struct CaptureView: View {
                 case .source: source
                 case .corners: corners
                 case .page: page
-                case .feedback: if let e = model.kept { FeedbackPane(entry: e, page: model.page).padding(20) }
+                case .feedback: if let e = model.kept { FeedbackPane(entry: e, page: model.page).padding(12) }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -52,7 +52,7 @@ struct CaptureView: View {
         .interactiveDismissDisabled(model.step != .source)
         .onChange(of: model.keptCount) { onKept() }
         #if os(macOS)
-        .frame(minWidth: 640, idealWidth: 780, minHeight: 560, idealHeight: 720)
+        .frame(minWidth: model.step == .feedback ? 900 : 640, idealWidth: model.step == .feedback ? 1100 : 780, minHeight: model.step == .feedback ? 680 : 560, idealHeight: model.step == .feedback ? 860 : 720)
         #endif
         #if DEBUG
         .task { if UserDefaults.standard.string(forKey: "capture") != nil, let s = SampleJournal.photo { model.take(s); if UserDefaults.standard.string(forKey: "capture") == "page" { try? await Task.sleep(for: .seconds(1.5)); model.flatten() } } }

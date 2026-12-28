@@ -22,8 +22,8 @@ struct EntryView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 16) {
-            let scene = entry.scene
+        let scene = entry.scene
+        VStack(spacing: show == .feedback ? 10 : 16) {
             if scene != nil { Picker("Show", selection: $show) { ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 440) }
             if show == .feedback, scene != nil { FeedbackPane(entry: entry, page: page) } else {
             let layout = isTall ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 24))
@@ -38,7 +38,7 @@ struct EntryView: View {
                 if !entry.note.isEmpty { Text(entry.note).multilineTextAlignment(.center).frame(maxWidth: 560).textSelection(.enabled) }
             } }
         }
-        .padding(20)
+        .padding(show == .feedback && scene != nil ? 10 : 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.paper)
         .navigationTitle(entry.title)
@@ -78,47 +78,19 @@ extension DrillItem {
     }
 }
 
-/// Pinch or double tap to look closer.
+/// A drawing that can be looked at up close, or as large as it is on paper.
 struct ZoomablePage: View {
     let image: CGImage?
     let title: String
-    /// Lines to show on the drawing.
-    var marks: [Finding.Mark] = []
-    @State private var zoom = 1.0
-    @State private var shift = CGSize.zero
-    @GestureState private var pinch = 1.0
-    @GestureState private var pull = CGSize.zero
+    @State private var zoom = Zoom(isKept: false)
 
     var body: some View {
-        GeometryReader { g in
-            if let image {
-                let z = (zoom * pinch).clamped(1, 8)
-                Image(image, scale: 1, label: Text("Your drawing, \(title)")).resizable().scaledToFit()
-                    .overlay { if !marks.isEmpty { MarkLayer(marks: marks) } }
-                    .clipShape(.rect(cornerRadius: 3))
-                    .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
-                    .frame(width: g.size.width, height: g.size.height)
-                    .scaleEffect(z)
-                    .offset(x: shift.width + pull.width, y: shift.height + pull.height)
-                    .contentShape(.rect)
-                    .gesture(MagnifyGesture().updating($pinch) { v, s, _ in s = v.magnification }.onEnded { v in
-                        zoom = (zoom * v.magnification).clamped(1, 8)
-                        shift = kept(shift, g.size, zoom)
-                    })
-                    .simultaneousGesture(DragGesture().updating($pull) { v, s, _ in if zoom > 1 { s = v.translation } }.onEnded { v in
-                        if zoom > 1 { shift = kept(CGSize(width: shift.width + v.translation.width, height: shift.height + v.translation.height), g.size, zoom) }
-                    })
-                    .onTapGesture(count: 2) { gently { zoom = zoom > 1 ? 1 : 2.5; shift = .zero } }
-                    .accessibilityZoomAction { a in zoom = (zoom * (a.direction == .zoomIn ? 1.5 : 1 / 1.5)).clamped(1, 8); shift = kept(shift, g.size, zoom) }
-            } else { ProgressView().frame(width: g.size.width, height: g.size.height) }
-        }
-        .clipped()
-    }
-
-    /// The page cannot be pushed out of sight.
-    private func kept(_ s: CGSize, _ size: CGSize, _ z: Double) -> CGSize {
-        let x = size.width * (z - 1) / 2, y = size.height * (z - 1) / 2
-        return CGSize(width: Double(s.width).clamped(-x, x), height: Double(s.height).clamped(-y, y))
+        if let image {
+            ZoomStage(aspect: Double(image.width) / Double(image.height), zoom: zoom) { frame, _ in
+                Image(image, scale: 1, label: Text("Your drawing, \(title)")).resizable().placed(over: frame)
+            } labels: { _ in }
+            .overlay(alignment: .bottomLeading) { ZoomMenu(zoom: zoom).padding(8).environment(\.colorScheme, .light) }
+        } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
     }
 }
 

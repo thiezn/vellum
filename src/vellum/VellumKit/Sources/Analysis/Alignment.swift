@@ -209,4 +209,46 @@ struct Aligner {
         }
         return DrawnEdge(a: a + n * line.u, b: b + n * (line.u + line.slope), found: Double(found.count) / 48, sigma: sigma)
     }
+
+    /// Share of a straight line, in plate units, that really lies on a drawn one, taken where it is weakest. A line that
+    /// follows the pencil only at one end, or cuts across it, has none.
+    func support(_ a: V2, _ b: V2, _ t: Placement) -> Double {
+        let d = b - a, n = normalize(V2(-d.y, d.x)), across = normalize(t.direction(n)), k = t.scale
+        let hits = (0..<40).map { i in
+            let p = t(a + d * (0.06 + 0.88 * Double(i) / 39))
+            return [-0.003, -0.0015, 0, 0.0015, 0.003].contains { map.line(at: p + across * ($0 * k), across: across) > Self.least * 0.7 }
+        }
+        let parts = stride(from: 0, to: 40, by: 10).map { i in Double(hits[i..<(i + 10)].count { $0 }) / 10 }
+        return min(Double(hits.count { $0 }) / 40, (parts.min() ?? 0) * 1.6)
+    }
+
+    /// The pieces of an outline, in plate units, that the learner drew near this place, laid on the drawn lines themselves.
+    func traced(_ line: [V2], _ t: Placement, reach: Double = 0.011) -> (pieces: [[V2]], share: Double) {
+        let p = line.resampled(spacing: 0.007)
+        guard p.count > 4 else { return ([], 0) }
+        let found: [(p: V2, n: V2, off: Double)?] = p.indices.map { i in
+            let d = p[min(i + 1, p.count - 1)] - p[max(i - 1, 0)]
+            guard length(d) > 1e-9 else { return nil }
+            let n = normalize(V2(-d.y, d.x)), f = peak(p[i], n, t, reach, step: 0.001)
+            return f.strength > Self.least ? (p[i], n, f.at) : nil
+        }
+        var pieces: [[V2]] = [], run: [(p: V2, n: V2, off: Double)] = []
+        func close() {
+            // Short pieces are chance meetings with other lines.
+            if run.count > 5 {
+                pieces.append(run.indices.map { i in
+                    let near = run[max(i - 3, 0)...min(i + 3, run.count - 1)].map(\.off).sorted()
+                    return run[i].p + run[i].n * near[near.count / 2]
+                })
+            }
+            run = []
+        }
+        for f in found {
+            guard let f else { close(); continue }
+            if let last = run.last, abs(last.off - f.off) > 0.006 { close() }
+            run.append(f)
+        }
+        close()
+        return (pieces, Double(pieces.reduce(0) { $0 + $1.count }) / Double(p.count))
+    }
 }

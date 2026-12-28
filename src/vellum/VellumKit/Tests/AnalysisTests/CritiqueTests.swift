@@ -59,6 +59,42 @@ struct CritiqueTests {
         }
     }
 
+    /// How much of what is shown as drawn lies on a line of the page, at its worst.
+    private func honesty(_ c: Critique, _ page: CGImage) throws -> Double {
+        let map = try #require(InkMap(page))
+        return c.findings.flatMap(\.marks).filter { $0.role == .drawn }.map { m in
+            let p = m.points.resampled(spacing: 0.01)
+            return Double(p.count { q in (-4...4).contains { v in (-4...4).contains { u in map.ink(at: q + V2(Double(u), Double(v)) * 0.0012) > 0.05 } } }) / Double(max(p.count, 1))
+        }.min() ?? 1
+    }
+
+    @Test(arguments: [1, 2, 3, 4, 5, 6] as [UInt64]) func parallelBoardsDrawnWellAreFine(_ seed: UInt64) async throws {
+        let scene = try drill("form.lines.1", seed), page = Hand(seed: seed, wobble: 0.0035).draw(scene, page: scene.camera.frame.aspect > 1 ? 1.4142 : 1 / 1.4142)
+        // On a table, at an angle, with corners found by the app.
+        let shot = try #require(SamplePhoto.make(page, tilt: 22, turn: 6, seed: seed)), quad = await PageFinder.find(in: shot.photo.image) ?? shot.page, flat = try #require(await PageFlattener.flatten(shot.photo, page: quad, maxSide: 1600))
+        for p in [page, flat] {
+            let c = await Critic.review(p, scene: scene), h = try honesty(c, p)
+            print("boards \(seed): \(c.sureness) \(c.match) honest \(h) fixes \(c.fixes.map(\.statement)) \(c.remarks)")
+            #expect(c.sureness == .good && c.fixes.isEmpty, "\(seed): \(c.fixes.map(\.statement))")
+            #expect(h > 0.8)
+            for f in c.findings where f.kind == .convergence && f.expected < 1 { #expect(!f.statement.contains("close by"), "\(f.statement)") }
+        }
+    }
+
+    /// However wrong a drawing is, a line that is called the learner's own lies on something the learner drew.
+    @Test(arguments: ["form.box.2", "form.box.3", "form.lines.2", "perspective.horizon.1", "perspective.horizon.3"]) func whatWasDrawnIsNeverMadeUp(_ id: String) async throws {
+        for seed in [2, 5, 9] as [UInt64] {
+            let scene = try drill(id, seed)
+            // Every form turned, moved and skewed in its own way.
+            let bad = Hand(seed: seed, wobble: 0.004, drawsThrough: false, bend: { p, f in
+                let k = Double((f ?? 0) % 3 - 1), a = 0.13 * k + 0.05
+                return V2(p.x * cos(a) - p.y * sin(a) + 0.05 * k, p.x * sin(a) + p.y * cos(a) - 0.04 * k) + V2(0.12 * p.y * p.y, 0.08 * p.x * k)
+            }).draw(scene), c = await Critic.review(bad, scene: scene), h = try honesty(c, bad)
+            print("bad \(id) \(seed): \(c.sureness) \(c.match) honest \(h) marks \(c.findings.flatMap(\.marks).count { $0.role == .drawn }) \(c.fixes.map(\.statement)) \(c.remarks)")
+            #expect(h > 0.8, "\(id) \(seed)")
+        }
+    }
+
     @Test func weakConvergenceIsMeasured() async throws {
         for seed in [3, 4, 5] as [UInt64] {
             let scene = try drill("form.box.1", seed)

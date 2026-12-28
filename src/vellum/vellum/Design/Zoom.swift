@@ -59,17 +59,19 @@ enum PaperSize: String, CaseIterable, Identifiable {
 @Observable final class Zoom {
     enum Level: Hashable {
         case fit, paper(PaperSize), width(Double)
+        /// As large as this part of the sheet fits in the view, in plate heights.
+        case area(CGRect)
 
         init(_ text: String) {
             let p = text.split(separator: ".", maxSplits: 1).map(String.init)
             if p.count == 2, p[0] == "paper", let s = PaperSize(rawValue: p[1]) { self = .paper(s) } else if p.count == 2, p[0] == "width", let w = Double(p[1]), w > 1 { self = .width(w) } else { self = .fit }
         }
-        var text: String { switch self { case .fit: "fit"; case .paper(let s): "paper.\(s.rawValue)"; case .width(let w): "width.\(w)" } }
+        var text: String { switch self { case .fit, .area: "fit"; case .paper(let s): "paper.\(s.rawValue)"; case .width(let w): "width.\(w)" } }
     }
 
-    private(set) var level: Level { didSet { UserDefaults.standard.set(level.text, forKey: "zoom") } }
+    private(set) var level: Level { didSet { if isKept { UserDefaults.standard.set(level.text, forKey: "zoom") } } }
     /// Pinching and scrolling keep the size as it is.
-    var isLocked: Bool { didSet { UserDefaults.standard.set(isLocked, forKey: "zoomLocked") } }
+    var isLocked: Bool { didSet { if isKept { UserDefaults.standard.set(isLocked, forKey: "zoomLocked") } } }
     /// A size of one's own to come back to, as a width in centimetres.
     private(set) var own: Double? { didSet { UserDefaults.standard.set(own ?? 0, forKey: "zoomOwn") } }
     /// The place on the sheet in the middle of the view. Nil for the middle of the sheet.
@@ -81,23 +83,30 @@ enum PaperSize: String, CaseIterable, Identifiable {
     private var size = CGSize.zero
     private var aspect = 1.0
     private var slide: Task<Void, Never>?
+    /// False for a view that always begins with the whole sheet.
+    private let isKept: Bool
 
-    init() {
+    init(isKept: Bool = true) {
+        self.isKept = isKept
         let d = UserDefaults.standard
-        level = Level(d.string(forKey: "zoom") ?? "")
-        isLocked = d.bool(forKey: "zoomLocked")
+        level = isKept ? Level(d.string(forKey: "zoom") ?? "") : .fit
+        isLocked = isKept && d.bool(forKey: "zoomLocked")
         let w = d.double(forKey: "zoomOwn")
         own = w > 1 ? w : nil
     }
 
-    private func height(of l: Level) -> Double {
+    private func height(of l: Level) -> Double { Self.height(of: l, size, aspect) }
+    private static func height(of l: Level, _ size: CGSize, _ aspect: Double) -> Double {
         let fit = max(min(size.height, size.width / aspect), 1)
         return switch l {
         case .fit: fit
         case .paper(let s): s.height(aspect: aspect) * Ruler.pointsPerCentimetre
         case .width(let w): w * Ruler.pointsPerCentimetre / aspect
+        case .area(let r): min(size.height / max(r.height, 0.01), size.width / max(r.width, 0.01)).clamped(fit, fit * 4)
         }
     }
+    /// The place in the middle of the view when nobody moved the sheet.
+    private static func middle(of l: Level, _ aspect: Double) -> V2 { if case .area(let r) = l { V2(r.midX, r.midY) } else { V2(aspect, 1) / 2 } }
     private var height: Double { moving ?? height(of: level) }
 
     /// Where the sheet lies in the view.
@@ -105,13 +114,11 @@ enum PaperSize: String, CaseIterable, Identifiable {
         self.size == size && self.aspect == aspect ? place(height, centre) : with(size, aspect)
     }
     private func with(_ s: CGSize, _ a: Double) -> CGRect {
-        let fit = max(min(s.height, s.width / a), 1)
-        let h: Double = moving ?? { switch level { case .fit: fit; case .paper(let p): p.height(aspect: a) * Ruler.pointsPerCentimetre; case .width(let w): w * Ruler.pointsPerCentimetre / a } }()
-        return Self.place(h, centre, s, a)
+        Self.place(moving ?? Self.height(of: level, s, a), centre ?? Self.middle(of: level, a), s, a)
     }
-    private func place(_ h: Double, _ c: V2?) -> CGRect { Self.place(h, c, size, aspect) }
-    private static func place(_ h: Double, _ c: V2?, _ size: CGSize, _ aspect: Double) -> CGRect {
-        let c = c ?? V2(aspect, 1) / 2, w = h * aspect
+    private func place(_ h: Double, _ c: V2?) -> CGRect { Self.place(h, c ?? Self.middle(of: level, aspect), size, aspect) }
+    private static func place(_ h: Double, _ c: V2, _ size: CGSize, _ aspect: Double) -> CGRect {
+        let w = h * aspect
         // A sheet smaller than the view lies in its middle; a larger one never leaves a gap at its edge.
         func start(_ length: Double, _ view: Double, _ middle: Double) -> Double { length <= view ? (view - length) / 2 : (view / 2 - middle * h).clamped(view - length, 0) }
         return CGRect(x: start(w, size.width, c.x), y: start(h, size.height, c.y), width: w, height: h)
@@ -128,6 +135,7 @@ enum PaperSize: String, CaseIterable, Identifiable {
     var title: String {
         switch level {
         case .fit: "Fit"
+        case .area: "Closer"
         case .paper(let s): "\(s.title), true size"
         case .width: "\(centimetres.formatted(.number.precision(.fractionLength(centimetres < 10 ? 1 : 0)))) cm wide"
         }
@@ -137,15 +145,16 @@ enum PaperSize: String, CaseIterable, Identifiable {
     func go(to l: Level) {
         slide?.cancel()
         raw = nil
-        let start = height, from = centre ?? V2(aspect, 1) / 2, goal = height(of: l), middle = V2(aspect, 1) / 2
+        let start = height, from = centre ?? Self.middle(of: level, aspect), goal = height(of: l), middle = Self.middle(of: l, aspect)
         level = l
         #if os(macOS)
         let isStill = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         #else
         let isStill = UIAccessibility.isReduceMotionEnabled
         #endif
-        let end: V2? = l == .fit ? nil : from
-        guard !isStill, size.height > 8, abs(goal - start) > 1 else { moving = nil; centre = end; return }
+        var end: V2? = from
+        if case .area = l { end = nil } else if l == .fit { end = nil }
+        guard !isStill, size.height > 8, abs(goal - start) > 1 || distance(from, end ?? middle) > 0.005 else { moving = nil; centre = end; return }
         moving = start
         slide = Task { [weak self] in
             for k in 1...18 {

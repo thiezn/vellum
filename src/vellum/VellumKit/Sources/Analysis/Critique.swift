@@ -105,7 +105,7 @@ public enum Critic {
             return out
         }
         let m = Measurer(reference: r, aligner: aligner, placement: t, fits: fits, map: map)
-        var all = m.edges()
+        var all = m.edges(&out.remarks)
         all += m.proportions()
         if judgesValues { all += m.values(&out.remarks) }
         all = Self.causesFirst(all)
@@ -140,13 +140,47 @@ struct Measurer {
 
     // MARK: Straight edges
 
-    func edges() -> [Finding] {
-        var out: [Finding] = []
-        for family in reference.families {
+    private typealias Pair = (right: Reference.Edge, drawn: Aligner.DrawnEdge)
+
+    /// For every family the edges that were really found: on a drawn line from end to end, and each on a line of its own.
+    private func found(_ missing: inout Set<Int>) -> [[Pair]] {
+        struct Claim { var family: Int, pair: Pair, support: Double, far: Double }
+        var claims: [Claim] = []
+        for (i, family) in reference.families.enumerated() {
             guard let part = part(family.partID) else { continue }
             let fit = fits[part.id]
-            let pairs = family.edges.compactMap { e in aligner.edge(e, fit, placement).map { (right: e, drawn: $0) } }.filter { $0.drawn.found > 0.45 }
-            guard !pairs.isEmpty else { continue }
+            for e in family.edges {
+                guard let d = aligner.edge(e, fit, placement), d.found > 0.45 else { continue }
+                let s = aligner.support(d.a, d.b, placement)
+                guard s > 0.68 else { continue }
+                let a = fit.map { $0(e.a) } ?? e.a, b = fit.map { $0(e.b) } ?? e.b
+                claims.append(Claim(family: i, pair: (e, d), support: s, far: distance(a, d.a) + distance(b, d.b)))
+            }
+        }
+        // Where two edges found the same pencil line, it belongs to the nearer one.
+        var kept: [Claim] = []
+        for c in claims.sorted(by: { $0.far < $1.far }) {
+            let d = c.pair.drawn, m = (d.a + d.b) / 2, u = normalize(d.b - d.a)
+            let isTaken = kept.contains { k in
+                let o = k.pair.drawn, v = normalize(o.b - o.a), t = dot(m - o.a, v), r = k.pair.right, e = c.pair.right
+                guard abs(cross2(u, v)) < 0.05, abs(cross2(v, m - o.a)) < 0.005, t > 0, t < distance(o.a, o.b) else { return false }
+                // Edges that truly lie in one line may share it.
+                return abs(cross2(normalize(r.b - r.a), (e.a + e.b) / 2 - r.a)) > 0.006
+            }
+            if !isTaken { kept.append(c) }
+        }
+        for (i, family) in reference.families.enumerated() where family.edges.contains(where: { distance($0.a, $0.b) > 0.08 }) && !kept.contains(where: { $0.family == i }) { missing.insert(family.partID) }
+        return reference.families.indices.map { i in kept.filter { $0.family == i }.map(\.pair) }
+    }
+
+    func edges(_ remarks: inout [String]) -> [Finding] {
+        var out: [Finding] = [], missing: Set<Int> = []
+        let all = found(&missing)
+        // Nothing is said about a form of which no edge was found, and that is said once.
+        let lost = reference.parts.filter { p in missing.contains(p.id) && !zip(reference.families, all).contains { $0.partID == p.id && !$1.isEmpty } }.map(\.name)
+        if !lost.isEmpty { remarks.append("The edges of \(lost.formatted(.list(type: .and).locale(Locale(identifier: "en")))) lie too far from where they belong to measure them.") }
+        for (family, pairs) in zip(reference.families, all) {
+            guard let part = part(family.partID), !pairs.isEmpty else { continue }
             let errors = pairs.map { turn(from: $0.right.b - $0.right.a, to: $0.drawn.b - $0.drawn.a) }
             // How well a line of this length and unsteadiness tells its own angle.
             let doubts = pairs.map { (atan2(max($0.drawn.sigma, 0.0007) * 3.5, distance($0.right.a, $0.right.b)) / 24.0.squareRoot() * 2).degrees + 0.35 }
@@ -178,24 +212,30 @@ struct Measurer {
             if right < 0 { (right, drawn) = (-right, -drawn) }
             let miss = drawn - right, unsure = (doubts[best.0] * doubts[best.0] + doubts[best.1] * doubts[best.1]).squareRoot(), 
                 // A pencil point lands within about half a millimetre on A4; on a short edge that is a larger angle.
-                short = (0.0045 / min(distance(p.right.a, p.right.b), distance(q.right.a, q.right.b))) * 180 / .pi, allowed = 1.6 + right * 0.15 + short
+                short = (0.0045 / min(distance(p.right.a, p.right.b), distance(q.right.a, q.right.b))) * 180 / .pi, allowed = (right < 1 ? 2.2 : 1.9) + right * 0.15 + short
             let title: String, statement: String, advice: String
-            if abs(miss) < allowed * 0.75 {
+            if right < 1 {
+                // Parallel in the picture. Which way two lines lean towards each other does not matter then.
+                let off = abs(miss)
+                title = off < allowed * 0.75 ? "Edges stay parallel" : "Parallel edges converge"
+                statement = off < allowed * 0.75 ? "On \(part.name), \(direction) stay parallel, as they should." : "On \(part.name), \(direction) are \(whole(off))° away from parallel. They should stay parallel."
+                advice = off < allowed * 0.75 ? "Keep checking pairs of edges against each other." : "Look at the gap between the two lines at both ends. When it is as wide at one end as at the other, they are parallel."
+            } else if abs(miss) < allowed * 0.75 {
                 title = "Edges converge well"
-                statement = right < 1 ? "On \(part.name), \(direction) stay parallel, as they should." : "On \(part.name), \(direction) close by \(whole(drawn))°. In the subject it is \(whole(right))°."
+                statement = whole(drawn) == whole(right) ? "On \(part.name), \(direction) close by \(whole(drawn))°, just as in the subject." : "On \(part.name), \(direction) close by \(whole(drawn))°. In the subject it is \(whole(right))°."
                 advice = "Keep checking pairs of edges against each other."
-            } else if drawn < -1.2 && right >= 1 {
+            } else if drawn < -1.2 {
                 title = "Edges open instead of close"
                 statement = "On \(part.name), \(direction) spread by \(whole(drawn))° as they go back. They should close by \(whole(right))°."
                 advice = "Find the vanishing point first, even if it lies off the page, and aim every edge of the set at it."
             } else if miss < 0 {
                 title = "Edges run too parallel"
-                statement = "On \(part.name), \(direction) close by only \(whole(max(drawn, 0)))°. They should close by \(whole(right))°."
+                statement = drawn < 0.5 ? "On \(part.name), \(direction) do not close at all. They should close by \(whole(right))°." : "On \(part.name), \(direction) close by only \(whole(drawn))°. They should close by \(whole(right))°."
                 advice = "Extend both edges lightly. They must meet at the same vanishing point, so tilt the farther one more."
             } else {
-                title = right < 1 ? "Parallel edges converge" : "Edges close too fast"
-                statement = right < 1 ? "On \(part.name), \(direction) close by \(whole(drawn))°. They should stay parallel." : "On \(part.name), \(direction) close by \(whole(drawn))°. They should close by \(whole(right))°."
-                advice = right < 1 ? "Draw these edges as true parallels. Only edges that go away from you converge." : "Your vanishing point is too near. Move it outward and aim the edges again."
+                title = "Edges close too fast"
+                statement = "On \(part.name), \(direction) close by \(whole(drawn))°. They should close by \(whole(right))°."
+                advice = "Your vanishing point is too near. Move it outward and aim the edges again."
             }
             out.append(Finding(kind: .convergence, part: part.name, drawn: drawn, expected: right, error: abs(miss) / allowed, sureness: sure(miss, unsure), title: title, statement: statement, advice: advice,
                 marks: [mark(extended(p.drawn.a, p.drawn.b), .drawn), mark(extended(q.drawn.a, q.drawn.b), .drawn), mark(about(p.right, p.drawn), .right), mark(about(q.right, q.drawn), .right)]))
@@ -225,7 +265,12 @@ struct Measurer {
         var out: [Finding] = []
         let sound = reference.parts.compactMap { p in fits[p.id].map { (part: p, fit: $0) } }.filter { $0.fit.found > 0.5 && $0.part.length > 0.12 }
         guard let main = sound.max(by: { $0.part.length < $1.part.length }) else { return [] }
-        func outline(_ p: Reference.Part, _ f: PartFit?) -> [Finding.Mark] { p.lines.filter { $0.pathLength > 0.02 }.map { l in mark(f.map { f in l.map { f($0) } } ?? l, f == nil ? .right : .drawn) } }
+        func outline(_ p: Reference.Part, _ f: PartFit) -> [Finding.Mark] { p.lines.filter { $0.pathLength > 0.02 }.map { l in mark(l.map { f($0) }, .right) } }
+        // What was drawn is shown only where there is a line, and on that line. Too little of it says nothing, and is left out.
+        func traced(_ p: Reference.Part, _ f: PartFit) -> [Finding.Mark] {
+            let t = p.lines.filter { $0.pathLength > 0.02 }.map { l in (aligner.traced(l.map { f($0) }, placement), l.pathLength) }, all = t.reduce(0) { $0 + $1.1 }
+            return t.reduce(0) { $0 + $1.0.share * $1.1 } > all * 0.5 ? t.flatMap(\.0.pieces).map { mark($0, .drawn) } : []
+        }
 
         for (p, f) in sound {
             // Where the part belongs, given where the main part was drawn.
@@ -233,30 +278,35 @@ struct Measurer {
             let k = (main.fit.stretch.x * main.fit.stretch.y).squareRoot(), size = (f.stretch.x * f.stretch.y).squareRoot(), place = main.fit(f.centre)
             right.shift = place - f.centre
             right.stretch = V2(k, k)
-            let shown = outline(p, f) + outline(p, right).map { Finding.Mark($0.points, .right) }
+            let own = traced(p, f), shown = own + outline(p, right)
+            // What cannot be shown on the page is a guess. A form that seems to have twice its width was more likely mistaken for another.
+            let trust = (own.isEmpty ? 0.45 : 1) * (abs(log(f.stretch.x / f.stretch.y)) > 0.4 || distance(f.centre + f.shift, place) > 0.18 ? 0.5 : 1)
+            let ends = p.lines.joined(), lo = ends.reduce(V2(9, 9)) { simd_min($0, $1) }, hi = ends.reduce(V2(-9, -9)) { simd_max($0, $1) }
+            // A line's width on a thin form is a large share of it.
+            let thin = 0.0045 / max((hi - lo).min(), 0.02)
             if !p.isLimb {
                 let wide = f.stretch.x / f.stretch.y - 1, percent = wide * 100
                 // Wide against tall can only be seen when the outline has both.
                 var same = PartFit(centre: f.centre)
                 same.stretch = V2(size, size)
                 same.shift = f.shift
-                out.append(Finding(kind: .proportion, part: p.name, drawn: 100 + percent, expected: 100, error: abs(log(1 + wide)) / 0.07, sureness: f.found, title: abs(percent) < 5 ? "Proportions are right" : percent > 0 ? "Too wide" : "Too narrow",
+                out.append(Finding(kind: .proportion, part: p.name, drawn: 100 + percent, expected: 100, error: abs(log(1 + wide)) / (0.07 + thin), sureness: f.found * trust, title: abs(percent) < 5 ? "Proportions are right" : percent > 0 ? "Too wide" : "Too narrow",
                     statement: abs(percent) < 5 ? "Width against height of \(p.name) is within \(max(Int(abs(percent).rounded(.up)), 1))%." : "\(start(p.name)) is \(whole(percent))% too \(percent > 0 ? "wide" : "narrow") for its height.",
-                    advice: "Measure the width with your pencil at arm's length and count how often it goes into the height. Mark both before you draw the edges.", marks: outline(p, f) + outline(p, same).map { Finding.Mark($0.points, .right) }))
+                    advice: "Measure the width with your pencil at arm's length and count how often it goes into the height. Mark both before you draw the edges.", marks: own + outline(p, same)))
             } else {
                 let lean = (f.turn / max(size, 0.1) - main.fit.turn / k).degrees
-                out.append(Finding(kind: .lean, part: p.name, drawn: lean, expected: 0, error: abs(lean) / (4 + 0.006 / max(p.length / 2.5, 0.03) * 180 / .pi), sureness: f.found * 0.95, title: abs(lean) < 3.5 ? "The direction is right" : "The direction is off",
+                out.append(Finding(kind: .lean, part: p.name, drawn: lean, expected: 0, error: abs(lean) / (4 + 0.006 / max(p.length / 2.5, 0.03) * 180 / .pi), sureness: f.found * 0.95 * trust, title: abs(lean) < 3.5 ? "The direction is right" : "The direction is off",
                     statement: abs(lean) < 3.5 ? "\(start(p.name)) points the right way, within \(max(Int(abs(lean).rounded(.up)), 1))°." : "\(start(p.name)) is turned \(whole(lean))° too far \(lean > 0 ? "clockwise" : "anticlockwise").",
                     advice: "Draw the limb as one straight line first and compare its angle with an upright.", marks: shown))
             }
             guard p.id != main.part.id else { continue }
             let percent = (size / k - 1) * 100
-            out.append(Finding(kind: .size, part: p.name, drawn: 100 + percent, expected: 100, error: abs(log(size / k)) / 0.08, sureness: min(f.found, main.fit.found), title: abs(percent) < 5.5 ? "Sizes agree" : percent > 0 ? "Too large" : "Too small",
+            out.append(Finding(kind: .size, part: p.name, drawn: 100 + percent, expected: 100, error: abs(log(size / k)) / (0.08 + thin / 2), sureness: min(f.found, main.fit.found) * trust, title: abs(percent) < 5.5 ? "Sizes agree" : percent > 0 ? "Too large" : "Too small",
                 statement: abs(percent) < 5.5 ? "\(start(p.name)) has the right size next to \(main.part.name), within \(max(Int(abs(percent).rounded(.up)), 1))%." : "\(start(p.name)) is \(whole(percent))% too \(percent > 0 ? "large" : "small") next to \(main.part.name).",
                 advice: "Take one part as your unit and compare every other part with it before you add detail.", marks: shown))
             let off = f.centre + f.shift - place, far = length(off) * 100
             let side = abs(off.x) > abs(off.y) ? (off.x > 0 ? "far to the right" : "far to the left") : (off.y > 0 ? "low" : "high")
-            out.append(Finding(kind: .position, part: p.name, drawn: far, expected: 0, error: far / 2.6, sureness: min(f.found, main.fit.found), title: far < 1.9 ? "Everything is in its place" : "Out of place",
+            out.append(Finding(kind: .position, part: p.name, drawn: far, expected: 0, error: far / 2.6, sureness: min(f.found, main.fit.found) * trust, title: far < 1.9 ? "Everything is in its place" : "Out of place",
                 statement: far < 1.9 ? "\(start(p.name)) sits in the right place next to \(main.part.name)." : "\(start(p.name)) sits too \(side) next to \(main.part.name), by \(whole(far))% of the picture's height.",
                 advice: "Look at the empty shape between the two and draw that shape. Check with a level and an upright line which points lie on one line.", marks: shown))
         }
