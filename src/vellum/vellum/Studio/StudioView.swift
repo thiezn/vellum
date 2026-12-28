@@ -69,12 +69,19 @@ struct StudioView: View {
             .toolbar { ToolbarItem { Button("Credits", systemImage: "info.circle") { showsCredits = true } } }
             .sheet(isPresented: $showsCredits) { CreditsView() }
             .sheet(isPresented: $isAdding) { CaptureView([.free]) }
+            #if os(macOS)
+            .focusedSceneValue(\.addsDrawing, $isAdding)
+            .sheet(isPresented: Binding { PhoneImport.shared.arrived != nil } set: { if !$0 { PhoneImport.shared.arrived = nil } }) { CaptureView([.free], picture: PhoneImport.shared.arrived) }
+            #endif
             .navigationDestination(for: Route.self) { $0.destination }
             #if DEBUG
             .onChange(of: entries.count) { _, n in if n == 11, UserDefaults.standard.string(forKey: "open") == "entry", let e = entries.first(where: { !$0.note.isEmpty }) { path = [.entry(e)] } }
             #endif
         }
-        .environment(\.navigator, Navigator(home: { path = [] }, replace: { r in path = Array(path.dropLast()) + [r] }))
+        .environment(\.navigator, Navigator(path: $path))
+        #if os(macOS)
+        .receivesPhonePictures()
+        #endif
     }
 
     // MARK: What to draw next

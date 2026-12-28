@@ -44,6 +44,7 @@ import SwiftUI
         .commands {
             LabCommands()
             #if os(macOS)
+            CaptureCommands()
             ImportFromDevicesCommands()
             #endif
         }

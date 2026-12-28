@@ -15,6 +15,7 @@ struct CaptureView: View {
     @State private var showsFiles = false
     @State private var showsCamera = false
     @State private var cameraIsOff = false
+    @State private var showsHelp = false
     @Environment(\.openURL) private var openURL
     private var mayUseCamera: Bool { ![.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) }
     @State private var isWide = false
@@ -25,8 +26,11 @@ struct CaptureView: View {
     /// Called for every drawing that is kept.
     private let onKept: () -> Void
 
-    init(_ subjects: [CaptureSubject], onKept: @escaping () -> Void = {}) {
-        _model = State(initialValue: CaptureModel(subjects))
+    /// `picture` is a photograph that is already there.
+    init(_ subjects: [CaptureSubject], picture: Data? = nil, onKept: @escaping () -> Void = {}) {
+        let m = CaptureModel(subjects)
+        if let picture { m.take(picture) }
+        _model = State(initialValue: m)
         self.onKept = onKept
     }
 
@@ -95,13 +99,21 @@ struct CaptureView: View {
                     }
                 }
                 #endif
+                #if os(macOS)
+                PhoneMenuButton(title: "Take a photo with iPhone").frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
+                Button { showsCamera = true } label: { Label("Use a camera live", systemImage: "camera").frame(maxWidth: .infinity) }.buttonStyle(.glass)
+                #endif
                 PhotosPicker(selection: $picked, matching: .images, preferredItemEncoding: .current) { Label("Choose from Photos", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity) }.buttonStyle(.glass)
                 Button { showsFiles = true } label: { Label("Choose a file", systemImage: "folder").frame(maxWidth: .infinity) }.buttonStyle(.glass)
             }
             .controlSize(.large)
             .frame(maxWidth: 300)
             #if os(macOS)
-            Text("You can also drop a picture here, or use Import from iPhone in the File menu.").font(.footnote).foregroundStyle(Theme.quiet)
+            HStack(spacing: 6) {
+                Text("You can also drop a picture here.").foregroundStyle(Theme.quiet)
+                Button("My iPhone is not listed") { showsHelp = true }.buttonStyle(.link).popover(isPresented: $showsHelp) { PhoneHelp() }
+            }
+            .font(.footnote)
             #endif
             if let p = model.problem { Text(p).font(.footnote).foregroundStyle(Theme.sanguine).multilineTextAlignment(.center) }
             Spacer(minLength: 0)
@@ -113,11 +125,10 @@ struct CaptureView: View {
             if let f = files.first { model.take(f.data) }
         }
         #if os(macOS)
-        .importsItemProviders([.image]) { providers in
-            guard let p = providers.first else { return false }
-            _ = p.loadTransferable(type: PictureFile.self) { r in if case .success(let f) = r { Task { @MainActor in model.take(f.data) } } }
-            return true
-        }
+        .receivesPhonePictures()
+        .sheet(isPresented: $showsCamera) { MacCameraView { model.take($0) } }
+        .onAppear { PhoneImport.shared.receiver = { model.take($0) } }
+        .onDisappear { PhoneImport.shared.receiver = nil }
         #else
         .fullScreenCover(isPresented: $showsCamera) { CameraPicker { model.take($0) }.ignoresSafeArea() }
         #endif

@@ -6,9 +6,10 @@ import SwiftUI
 
 /// Moves around the studio from deep inside it.
 struct Navigator {
-    var home: () -> Void = {}
-    /// Goes to a place in stead of the one that is open.
-    var replace: (Route) -> Void = { _ in }
+    var path: Binding<[Route]>?
+    func home() { path?.wrappedValue = [] }
+    /// Goes to a place instead of the one that is open.
+    func replace(_ r: Route) { if let path { path.wrappedValue = Array(path.wrappedValue.dropLast()) + [r] } }
 }
 extension EnvironmentValues { @Entry var navigator = Navigator() }
 
