@@ -1,0 +1,225 @@
+{
+"about": "Places are centimetres in a square view of the reference body (SurfaceMap.reference), always on the body's left; the right mirrors them. Side views measure forward and up. A curve is a list of stretches, each in one view.",
+"parts": [
+{"id": "head", "name": "Head", "note": "The unit that every other length is compared with. An adult is seven to eight heads tall.", "masses": [
+  {"id": "cranium", "name": "Ball of the skull", "bones": ["head", "eye"], "joins": ["jaw", "neck"],
+   "note": "Start every head with a ball. The sides are flatter, so slice a little off left and right. The brow runs around its middle.",
+   "primitive": {"kind": "ball", "width": 0.97, "depth": 0.95},
+   "planes": [
+     {"name": "Forehead", "faces": [0, 0.25, 1]}, {"name": "Temple", "faces": [1, 0.1, 0.25]}, {"name": "Top of the skull", "faces": [0, 1, 0]}, {"name": "Back of the skull", "faces": [0, 0, -1]}],
+   "muscles": [
+     {"id": "temple", "name": "Temple line", "note": "The corner between the front and the side of the head. Shadow often starts here.", "curves": [[{"view": "outer", "points": [[12.2, 75.2], [11.6, 77.5], [10, 80], [7.5, 81.8]]}]]}],
+   "landmarks": [
+     {"id": "crown", "name": "Crown", "note": "The highest point of the skull lies behind the middle, not above the face.", "at": {"view": "top", "points": [[0, 4]]}, "single": true},
+     {"id": "hairline", "name": "Hairline", "note": "Hairline to brow, brow to nose and nose to chin are about equal thirds.", "at": {"view": "front", "points": [[0, 81.3]]}, "single": true},
+     {"id": "brow", "name": "Brow", "note": "The brow line wraps around the ball and ends at the top of the ear.", "at": {"view": "front", "points": [[0, 75]]}, "single": true},
+     {"id": "skullback", "name": "Back of the skull", "note": "It reaches as far behind the ear as the face reaches in front of it.", "at": {"view": "back", "points": [[0, 77]]}, "single": true}]},
+  {"id": "jaw", "name": "Jaw and face", "bones": ["head"], "joins": ["cranium", "neck"],
+   "note": "A wedge that hangs from the front of the ball. It narrows from the cheekbones to the chin.",
+   "primitive": {"kind": "jaw", "width": 0.95},
+   "planes": [
+     {"name": "Front of the face", "faces": [0, 0, 1]}, {"name": "Cheek", "faces": [0.8, -0.1, 0.6]}, {"name": "Side of the jaw", "faces": [1, -0.1, 0]}, {"name": "Under the chin", "faces": [0, -1, 0.1]}],
+   "muscles": [
+     {"id": "cheekbone", "name": "Cheekbone", "note": "Runs from the ear and turns forward under the eye. Above it the face looks up, below it the face looks down.", "curves": [[{"view": "outer", "points": [[5.8, 71.2], [8, 71], [10, 70.2], [11.2, 69.2]]}]]},
+     {"id": "masseter", "name": "Chewing muscle", "note": "From the cheekbone down to the corner of the jaw. It makes the side plane of the jaw.", "curves": [[{"view": "outer", "points": [[9.2, 70.2], [8.6, 67.5], [7.6, 65], [6.8, 63.8]]}]]},
+     {"id": "jawline", "name": "Edge of the jaw", "note": "From below the ear to the corner, then forward to the chin.", "curves": [[{"view": "outer", "points": [[4.9, 68], [5.2, 65.6], [7.2, 63.7], [10, 62.4], [12, 61.9]]}]]}],
+   "landmarks": [
+     {"id": "eye", "name": "Eye line", "note": "Halfway between crown and chin. Beginners put the eyes too high.", "at": {"view": "front", "points": [[3.3, 73.2]]}},
+     {"id": "nosebase", "name": "Base of the nose", "note": "Level with the bottom of the ear when the head is level.", "at": {"view": "front", "points": [[0, 68.4]]}, "single": true},
+     {"id": "mouth", "name": "Mouth", "note": "The line between the lips lies a third of the way from nose to chin.", "at": {"view": "front", "points": [[0, 65.4]]}, "single": true},
+     {"id": "chin", "name": "Chin", "note": "The lowest point of the head and the end of the centre line.", "at": {"view": "front", "points": [[0, 62.1]]}, "single": true},
+     {"id": "jawcorner", "name": "Corner of the jaw", "note": "Level with the mouth, just below the ear.", "at": {"view": "outer", "points": [[5.6, 65.4]]}},
+     {"id": "ear", "name": "Ear", "note": "Sits behind the middle of the head, between brow and base of the nose.", "at": {"view": "outer", "points": [[5.2, 71]]}}]},
+  {"id": "neck", "name": "Neck", "bones": ["neck"], "joins": ["cranium", "jaw", "ribcage"],
+   "note": "A short cylinder that leans forward. It starts lower in front than at the back.",
+   "primitive": {"kind": "neck", "width": 0.95, "depth": 0.92},
+   "planes": [{"name": "Front of the neck", "faces": [0, 0, 1]}, {"name": "Side of the neck", "faces": [1, 0, 0]}, {"name": "Back of the neck", "faces": [0, 0, -1]}],
+   "muscles": [
+     {"id": "sternomastoid", "name": "Neck strap (sternomastoid)", "note": "From behind the ear to the pit of the neck. The strap on the far side stands out when the head turns.", "curves": [
+       [{"view": "outer", "points": [[4.6, 66.4], [5.4, 63]]}, {"view": "front", "points": [[4.2, 59.5], [2.6, 56], [1.1, 53.2]]}],
+       [{"view": "outer", "points": [[1.6, 67.2], [2.2, 63], [3.4, 59.5]]}, {"view": "front", "points": [[4.6, 56.6], [3.2, 53.6]]}]]}],
+   "landmarks": [
+     {"id": "larynx", "name": "Voice box", "note": "Marks where the front of the neck changes direction.", "at": {"view": "front", "points": [[0, 58.6]]}, "single": true}]}]},
+
+{"id": "trunk", "name": "Trunk", "note": "Two solid masses, ribcage and pelvis, joined by a soft waist. How they turn against each other makes the pose.", "masses": [
+  {"id": "ribcage", "name": "Ribcage", "bones": ["spine01", "spine02", "clavicle", "shoulder01"], "joins": ["waist", "neck", "yoke.L", "yoke.R", "shoulder.L", "shoulder.R", "breast.L", "breast.R"],
+   "note": "An egg with the small end up. It leans back a little when the body stands at ease.",
+   "primitive": {"kind": "egg", "width": 0.93, "depth": 0.96, "widest": 0.42},
+   "planes": [{"name": "Chest", "faces": [0, 0.2, 1]}, {"name": "Side of the ribs", "faces": [1, 0, 0]}, {"name": "Back", "faces": [0, 0, -1]}, {"name": "Top of the shoulders", "faces": [0, 1, 0]}],
+   "muscles": [
+     {"id": "pectoral", "name": "Chest muscle (pectoral)", "note": "A fan from breastbone and collarbone that gathers into the front of the arm. It folds around the ribcage, not across a flat board.", "curves": [
+       [{"view": "front", "points": [[1.2, 40], [3.4, 36.6], [7.5, 35], [12, 36.6], [15, 40], [17.6, 44]]}],
+       [{"view": "front", "points": [[17.6, 44], [16.4, 48.5], [14, 51.8]]}]]},
+     {"id": "trapezius", "name": "Trapezius", "note": "A kite from the skull over the shoulders to the middle of the back. It makes the slope from neck to shoulder.", "curves": [
+       [{"view": "back", "points": [[2.4, 63.5], [4.6, 59.2], [9, 56.4], [15.2, 53.4]]}],
+       [{"view": "back", "points": [[14.8, 51], [9, 48.8], [5.2, 42.5], [2.4, 34], [0.6, 27.5]]}]]},
+     {"id": "latissimus", "name": "Broad back muscle (latissimus)", "note": "Wraps from the lower spine around the ribs to the armpit. It gives the back its V.", "curves": [
+       [{"view": "back", "points": [[1.6, 29], [5.5, 34.5], [10, 38], [14.6, 41.2]]}],
+       [{"view": "outer", "points": [[-1.2, 39], [-1.6, 32], [-3, 24]]}, {"view": "back", "points": [[11, 16.5], [6.5, 11]]}]]},
+     {"id": "serratus", "name": "Saw muscle (serratus)", "note": "Fingers that grip the ribs, between chest and back. Suggest them with two or three short marks.", "curves": [
+       [{"view": "outer", "points": [[6.4, 36], [7.4, 33.6], [5.2, 32.8]]}], [{"view": "outer", "points": [[5.2, 32.8], [6.4, 30], [4, 29.2]]}], [{"view": "outer", "points": [[4, 29.2], [5.2, 26.4], [2.8, 25.8]]}]]},
+     {"id": "collarbone", "name": "Collarbone", "note": "A shallow S from the pit of the neck to the shoulder. It moves up with the arm.", "curves": [[{"view": "front", "points": [[1.5, 52.4], [4.5, 53], [8, 53], [12, 53.2], [15.6, 53.8]]}]]},
+     {"id": "scapula", "name": "Shoulder blade", "note": "A loose triangle on the ribs. It turns outward when the arm rises.", "curves": [
+       [{"view": "back", "points": [[5.8, 48.6], [6, 43.5], [7.4, 38.6], [9.2, 36.6], [11.2, 39.2]]}], [{"view": "back", "points": [[5.8, 48.6], [10, 50], [15.6, 52.2]]}]]},
+     {"id": "ribarch", "name": "Rib arch", "note": "The lower edge of the ribcage in front. It widens when the chest lifts.", "curves": [[{"view": "front", "points": [[0.6, 32.6], [3.2, 30.4], [6, 26.8], [8.6, 23], [10.6, 20.6]]}]]}],
+   "landmarks": [
+     {"id": "pit", "name": "Pit of the neck", "note": "The top of the breastbone. Many artists measure every pose from here.", "at": {"view": "front", "points": [[0, 52.6]]}, "single": true},
+     {"id": "sternum", "name": "End of the breastbone", "note": "The rib arch starts here.", "at": {"view": "front", "points": [[0, 33]]}, "single": true},
+     {"id": "c7", "name": "Seventh neck vertebra", "note": "The bump where neck and back meet.", "at": {"view": "back", "points": [[0, 56]]}, "single": true},
+     {"id": "acromion", "name": "Shoulder point", "note": "Bone lies directly under the skin here, so it stays sharp in every body.", "at": {"view": "front", "points": [[17.4, 53.2]]}},
+     {"id": "nipple", "name": "Nipple", "note": "One head below the chin in an average standing body.", "at": {"view": "front", "points": [[10.6, 35.6]]}},
+     {"id": "bladepoint", "name": "Tip of the shoulder blade", "note": "Watch it to see how far the arm has pulled the blade.", "at": {"view": "back", "points": [[9.2, 36.6]]}}]},
+  {"id": "yoke", "name": "Shoulder slope", "paired": true, "bones": ["shoulder01", "clavicle"], "joins": ["ribcage", "neck", "shoulder"],
+   "note": "Collarbone in front, trapezius behind. Together they bridge neck and shoulder and rise with the arm.",
+   "primitive": {"kind": "yoke"}, "planes": [], "muscles": [], "landmarks": []},
+  {"id": "breast", "name": "Breast", "paired": true, "bones": ["spine01"], "joins": ["ribcage"],
+   "note": "A soft form that rests on the egg of the ribs and points slightly outward.",
+   "primitive": {"kind": "breast"}, "planes": [], "muscles": [], "landmarks": []},
+  {"id": "waist", "name": "Waist", "bones": ["spine03", "spine04"], "joins": ["ribcage", "pelvis"],
+   "note": "The soft part between the masses. It stretches on one side and folds on the other.",
+   "primitive": {"kind": "waist", "width": 0.9, "depth": 0.9},
+   "planes": [{"name": "Belly", "faces": [0, 0, 1]}, {"name": "Side of the waist", "faces": [1, 0, 0]}, {"name": "Small of the back", "faces": [0, 0, -1]}],
+   "muscles": [
+     {"id": "rectus", "name": "Belly muscle (rectus)", "note": "Two long bands from ribs to pubic bone, crossed by three tendons. The lowest one lies at the navel.", "curves": [
+       [{"view": "front", "points": [[4.6, 31], [6.6, 25], [7, 17], [6.4, 8], [4.2, -1], [2, -6]]}],
+       [{"view": "front", "points": [[0.8, 27], [3.4, 27.6], [6, 26.8]]}], [{"view": "front", "points": [[0.8, 20.4], [3.6, 20.8], [6.8, 20.2]]}], [{"view": "front", "points": [[1.4, 13.8], [4, 13.8], [6.8, 13.4]]}]]},
+     {"id": "alba", "name": "Centre line of the belly", "note": "The centre line you drew on the masses, now visible as a shallow groove.", "single": true, "curves": [[{"view": "front", "points": [[0, 32], [0, 24], [0, 15]]}]]},
+     {"id": "oblique", "name": "Side muscle (oblique)", "note": "Rolls over the top of the pelvis. This edge shows the tilt of the hips.", "curves": [[{"view": "front", "points": [[7.4, 15], [8.6, 9.6], [11.4, 7.6]]}, {"view": "outer", "points": [[6, 9.6], [1, 11.4], [-3.4, 10.6]]}]]},
+     {"id": "erector", "name": "Back columns (erector)", "note": "Two ropes beside the spine, with the spine as a groove between them.", "curves": [[{"view": "back", "points": [[3.6, 33], [4.6, 25], [5, 17], [4, 10]]}]]},
+     {"id": "spine", "name": "Spine", "note": "The centre line of the back. Its curve carries the gesture.", "single": true, "curves": [[{"view": "back", "points": [[0, 54], [0, 40], [0, 26], [0, 12]]}]]}],
+   "landmarks": [
+     {"id": "navel", "name": "Navel", "note": "Two heads below the chin in an average body.", "at": {"view": "front", "points": [[0, 13]]}, "single": true}]},
+  {"id": "pelvis", "name": "Pelvis", "bones": ["spine05", "root", "pelvis"], "joins": ["waist", "thigh.L", "thigh.R", "buttock.L", "buttock.R"],
+   "note": "A box that tips forward. Its top edge sets the tilt of the hips, and the legs start on its sides.",
+   "primitive": {"kind": "pelvis", "width": 0.86, "depth": 0.8, "tilt": 10},
+   "planes": [{"name": "Front of the pelvis", "faces": [0, 0, 1]}, {"name": "Side of the hip", "faces": [1, 0, 0]}, {"name": "Seat", "faces": [0, -0.2, -1]}],
+   "muscles": [
+     {"id": "inguinal", "name": "Groin line", "note": "From the hip point to the pubic bone. The thigh folds along it.", "curves": [[{"view": "front", "points": [[11.4, 5], [8.4, 0], [5.6, -4], [3.4, -7]]}]]},
+     {"id": "gluteus", "name": "Seat muscle (gluteus maximus)", "note": "A square mass that runs down and outward to the thigh. The fold below it is level only when the leg carries weight.", "curves": [
+       [{"view": "back", "points": [[2, 7.4], [6.5, 8], [11.4, 4.6], [15.4, -1.6], [17.4, -8.6]]}], [{"view": "back", "points": [[1.6, -9.6], [5.5, -10.8], [10, -10.2], [13.4, -8.4]]}]]},
+     {"id": "medius", "name": "Hip muscle (gluteus medius)", "note": "Fills the space between the rim of the pelvis and the thigh bone.", "curves": [[{"view": "outer", "points": [[-4.6, 9], [-3.6, 4], [-1.6, -1.6], [-0.4, -4.6]]}], [{"view": "outer", "points": [[7, 6.4], [4.4, 1], [1.4, -3.4], [-0.4, -4.6]]}]]}],
+   "landmarks": [
+     {"id": "hippoint", "name": "Hip point", "note": "The front corner of the pelvis. A line through both gives the tilt of the hips.", "at": {"view": "front", "points": [[11.6, 6.4]]}},
+     {"id": "crest", "name": "Rim of the pelvis", "note": "The highest point of the hip bone, at the level of the navel or just below.", "at": {"view": "outer", "points": [[0.6, 11.2]]}},
+     {"id": "pubis", "name": "Pubic bone", "note": "The middle of a standing body: legs below, everything else above.", "at": {"view": "front", "points": [[0, -6]]}, "single": true},
+     {"id": "sacrum", "name": "Dimples of the back", "note": "They mark the back corners of the pelvis and tilt with it.", "at": {"view": "back", "points": [[4.2, 9.2]]}},
+     {"id": "trochanter", "name": "Head of the thigh bone", "note": "The widest point of the hips on many bodies.", "at": {"view": "outer", "points": [[-0.6, -5.4]]}}]},
+  {"id": "buttock", "name": "Buttock", "paired": true, "bones": ["root", "pelvis", "upperleg01"], "joins": ["pelvis", "thigh"],
+   "note": "A rounded block that bridges pelvis and thigh.", "primitive": {"kind": "buttock"}, "planes": [], "muscles": [], "landmarks": []}]},
+
+{"id": "arm", "name": "Arm", "note": "Two tapered cylinders that hang from a ball. The elbow lies at the waist and the wrist at the hip joint when the arm hangs.", "masses": [
+  {"id": "shoulder", "name": "Shoulder", "paired": true, "bones": ["upperarm01", "shoulder01"], "joins": ["ribcage", "upperarm"],
+   "note": "A ball that caps the arm. It rides up with the arm and takes the collarbone along.",
+   "primitive": {"kind": "shoulder", "width": 1.0}, "planes": [],
+   "muscles": [
+     {"id": "deltoid", "name": "Shoulder muscle (deltoid)", "note": "A teardrop from collarbone and shoulder blade to halfway down the arm.", "curves": [
+       [{"view": "front", "points": [[15.6, 53.2], [17.6, 48.6], [20.6, 44], [24, 40.4], [27, 38]]}], [{"view": "back", "points": [[15.8, 51.8], [19.4, 46.6], [23, 42], [26.8, 38.4]]}]]}],
+   "landmarks": []},
+  {"id": "upperarm", "name": "Upper arm", "paired": true, "bones": ["upperarm01", "upperarm02"], "joins": ["shoulder", "forearm"],
+   "note": "A cylinder, deeper than it is wide.",
+   "primitive": {"kind": "limb", "from": "upperarm01", "tail": "upperarm02", "to": "lowerarm01", "stations": [[0.06, 0.32], [1, 0.92]], "width": 0.98},
+   "planes": [{"name": "Front of the arm", "faces": [0, 0, 1]}, {"name": "Outside of the arm", "faces": [1, 0, 0]}, {"name": "Back of the arm", "faces": [0, 0, -1]}],
+   "muscles": [
+     {"id": "biceps", "name": "Biceps", "note": "Shortens and swells when the elbow bends.", "curves": [
+       [{"view": "front", "points": [[23.4, 40.4], [26.8, 34.8], [29.8, 29], [31.2, 25]]}], [{"view": "front", "points": [[20.6, 38.6], [23.2, 33.6], [26.8, 28.4], [30, 24.8]]}]]},
+     {"id": "triceps", "name": "Triceps", "note": "A horseshoe on the back of the arm, with a flat tendon down to the elbow.", "curves": [
+       [{"view": "back", "points": [[25.4, 38.6], [28.6, 33.2], [30.6, 29]]}], [{"view": "back", "points": [[22.2, 37], [25, 32.4], [28.4, 28.4]]}], [{"view": "back", "points": [[27, 33.4], [29.2, 29.4], [30.8, 26]]}]]}],
+   "landmarks": [
+     {"id": "elbow", "name": "Point of the elbow", "note": "In line with the two side bumps when the arm is straight. It makes a triangle with them when the arm bends.", "at": {"view": "back", "points": [[30.8, 24.4]]}},
+     {"id": "innerelbow", "name": "Inner bump of the elbow", "note": "Always visible, and it points towards the body.", "at": {"view": "back", "points": [[27.6, 24.2]]}}]},
+  {"id": "forearm", "name": "Forearm", "paired": true, "bones": ["lowerarm01", "lowerarm02"], "joins": ["upperarm", "palm"],
+   "note": "Round near the elbow, flat like a box at the wrist. That change shows how far the hand has turned.",
+   "primitive": {"kind": "limb", "from": "lowerarm01", "tail": "lowerarm02", "to": "wrist", "stations": [[0, 0.05], [0.26, 0.26], [1, 0.95]], "width": 0.98},
+   "planes": [{"name": "Palm side", "faces": [-1, 0, 0]}, {"name": "Back of the forearm", "faces": [1, 0, 0]}],
+   "muscles": [
+     {"id": "brachioradialis", "name": "Thumb-side muscle (brachioradialis)", "note": "Starts above the elbow, crosses it and ends at the thumb side of the wrist.", "curves": [[{"view": "front", "points": [[31.8, 27.4], [32.4, 23], [34.6, 18.4], [38, 11.4], [42.4, 3.6]]}]]},
+     {"id": "flexors", "name": "Flexors", "note": "The muscles that close the hand. They bulge near the inner elbow and end as tendons.", "curves": [[{"view": "front", "points": [[29.6, 22.6], [32, 17.6], [36, 10.4], [40.8, 2.8]]}]]},
+     {"id": "extensors", "name": "Extensors", "note": "The muscles that open the hand, on the back of the forearm.", "curves": [[{"view": "back", "points": [[33.4, 25], [35.4, 19], [38.8, 11.4], [43, 3]]}]]},
+     {"id": "ulna", "name": "Edge of the ulna", "note": "Bone under the skin from elbow to little finger. A steady straight line in every pose.", "curves": [[{"view": "back", "points": [[30.8, 22.8], [33, 17.6], [37, 10], [41.4, 2.6]]}]]}],
+   "landmarks": [
+     {"id": "wristbone", "name": "Wrist bone", "note": "The small bump on the little finger's side.", "at": {"view": "back", "points": [[42.4, 1.8]]}}]}]},
+
+{"id": "hand", "name": "Hand", "note": "From wrist to fingertip as long as the face from chin to hairline. The middle finger is half of it.", "masses": [
+  {"id": "palm", "name": "Palm", "paired": true, "bones": ["wrist", "metacarpal"], "joins": ["forearm", "thumb", "index", "middle", "ring", "little", "mitten"],
+   "note": "A wedge: thick at the wrist, thin at the knuckles, and wider on the thumb's side.",
+   "primitive": {"kind": "palm", "width": 0.82, "depth": 0.68},
+   "planes": [{"name": "Palm", "faces": [-1, 0, 0]}, {"name": "Back of the hand", "faces": [1, 0, 0]}, {"name": "Edge of the hand", "faces": [0, 0, -1]}],
+   "muscles": [
+     {"id": "thenar", "name": "Ball of the thumb", "note": "A drumstick of muscle that moves with the thumb.", "curves": [[{"view": "front", "points": [[45.4, -0.6], [45, -3], [46.6, -4.9], [49, -5.6], [50.6, -5]]}]]},
+     {"id": "hypothenar", "name": "Heel of the hand", "note": "A longer, softer pad below the little finger.", "curves": [[{"view": "front", "points": [[44.6, -1], [44.6, -4], [45, -6.6]]}]]},
+     {"id": "heartline", "name": "Crease of the fingers", "note": "The palm folds here when the fingers close.", "curves": [[{"view": "front", "points": [[44, -8.2], [46.2, -8], [48.6, -7.2], [50.2, -6.8]]}]]},
+     {"id": "tendons", "name": "Finger tendons", "note": "They fan out from one point at the wrist to the knuckles.", "curves": [
+       [{"view": "back", "points": [[46, -3.4], [48.4, -5.6], [50.8, -8]]}], [{"view": "back", "points": [[45.8, -4], [47.4, -6.4], [49, -9]]}], [{"view": "back", "points": [[45.2, -4.4], [46, -6.8], [46.9, -9.4]]}], [{"view": "back", "points": [[44.4, -4.6], [44.6, -6.8], [45, -9.2]]}]]}],
+   "landmarks": [
+     {"id": "knuckle", "name": "Knuckle row", "note": "The knuckles lie on an arc, highest at the middle finger.", "at": {"view": "back", "points": [[49.2, -9.6]]}}]},
+  {"id": "thumb", "name": "Thumb", "paired": true, "bones": ["finger1"], "joins": ["palm"], "note": "Works against the fingers. Seen from the palm side you see the edge of its nail.", "primitive": {"kind": "finger", "width": 0.98}, "planes": [], "muscles": [], "landmarks": []},
+  {"id": "index", "name": "Index finger", "paired": true, "bones": ["finger2"], "joins": ["palm"], "note": "Three blocks, each shorter than the one before: about 5 to 3 to 2.", "primitive": {"kind": "finger", "width": 0.98}, "planes": [], "muscles": [], "landmarks": []},
+  {"id": "middle", "name": "Middle finger", "paired": true, "bones": ["finger3"], "joins": ["palm"], "note": "The longest finger, and the axis of the hand.", "primitive": {"kind": "finger", "width": 0.98}, "planes": [], "muscles": [], "landmarks": []},
+  {"id": "ring", "name": "Ring finger", "paired": true, "bones": ["finger4"], "joins": ["palm"], "note": "It leans towards the middle finger.", "primitive": {"kind": "finger", "width": 0.98}, "planes": [], "muscles": [], "landmarks": []},
+  {"id": "little", "name": "Little finger", "paired": true, "bones": ["finger5"], "joins": ["palm"], "note": "Its tip reaches the last joint of the ring finger. It curls the most at rest.", "primitive": {"kind": "finger", "width": 0.98}, "planes": [], "muscles": [], "landmarks": []},
+  {"id": "mitten", "name": "Fingers", "paired": true, "bones": ["finger2", "finger3", "finger4", "finger5"], "joins": ["palm"], "note": "In a whole figure the fingers are one mitten shape first.", "primitive": {"kind": "mitten"}, "planes": [], "muscles": [], "landmarks": []}]},
+
+{"id": "leg", "name": "Leg", "note": "Half of the standing height. Seen from the side it makes a long S: thigh forward, calf back.", "masses": [
+  {"id": "thigh", "name": "Thigh", "paired": true, "bones": ["upperleg01", "upperleg02"], "joins": ["pelvis", "buttock", "shank"],
+   "note": "The largest cylinder. It leans inward from hip to knee.",
+   "primitive": {"kind": "limb", "from": "upperleg01", "tail": "upperleg02", "to": "lowerleg01", "stations": [[0.02, 0.24], [1, 0.95]], "width": 0.97},
+   "planes": [{"name": "Front of the thigh", "faces": [0, 0, 1]}, {"name": "Outside of the thigh", "faces": [1, 0, 0]}, {"name": "Inside of the thigh", "faces": [-1, 0, 0]}, {"name": "Back of the thigh", "faces": [0, 0, -1]}],
+   "muscles": [
+     {"id": "rectusfemoris", "name": "Thigh muscle (rectus femoris)", "note": "Runs straight from the hip point to the kneecap.", "curves": [
+       [{"view": "front", "points": [[12.4, -2], [11.6, -14], [13, -28], [15.6, -38.6]]}], [{"view": "front", "points": [[15.4, -4], [18.6, -18], [19.4, -30], [19, -39]]}]]},
+     {"id": "vastusmedialis", "name": "Inner teardrop (vastus medialis)", "note": "Sits lower than the bulge on the outside. That offset makes a knee look right.", "curves": [[{"view": "front", "points": [[11.8, -31], [11.4, -37.6], [12.8, -42.6], [15, -43.6], [16.2, -41.4]]}]]},
+     {"id": "vastuslateralis", "name": "Outer thigh (vastus lateralis)", "note": "The long outer curve of the thigh. It ends higher than the teardrop.", "curves": [[{"view": "outer", "points": [[5, -22], [5.6, -32], [4.6, -40]]}]]},
+     {"id": "sartorius", "name": "Tailor's muscle (sartorius)", "note": "A strap from the hip point around the inside of the thigh to below the knee. It separates the front from the inner thigh.", "curves": [[{"view": "front", "points": [[11.6, 3], [9.6, -8], [8.4, -20], [9.4, -31]]}]]},
+     {"id": "hamstrings", "name": "Hamstrings", "note": "Two groups on the back that part above the knee and leave a hollow.", "curves": [
+       [{"view": "back", "points": [[11.2, -12.4], [13.4, -24], [16.2, -36], [14.6, -43], [14.6, -49]]}], [{"view": "back", "points": [[16.2, -36], [20, -43], [21.4, -49]]}]]},
+     {"id": "band", "name": "Outer band", "note": "A flat tendon on the outside. It keeps the outer thigh straighter than the inner.", "curves": [[{"view": "outer", "points": [[-1.6, -12], [-1.4, -26], [-0.6, -40]]}]]}],
+   "landmarks": [
+     {"id": "kneecap", "name": "Kneecap", "note": "A quarter of the standing height above the ground. It stays at the front of the thigh bone when the knee bends.", "at": {"view": "front", "points": [[18.2, -46]]}}]},
+  {"id": "shank", "name": "Lower leg", "paired": true, "bones": ["lowerleg01", "lowerleg02"], "joins": ["thigh", "foot"],
+   "note": "Tapers to the ankle. The bulge of the calf is higher on the outside than on the inside.",
+   "primitive": {"kind": "limb", "from": "lowerleg01", "to": "foot", "stations": [[0, 0.05], [0.3, 0.3], [1, 0.92]], "width": 0.97},
+   "planes": [{"name": "Shin", "faces": [-0.4, 0, 1]}, {"name": "Outside of the leg", "faces": [1, 0, 0]}, {"name": "Calf", "faces": [0, 0, -1]}],
+   "muscles": [
+     {"id": "patella", "name": "Kneecap", "note": "A small shield above the knee joint. The tendon below it runs to the bump on the shin.", "curves": [[{"view": "front", "points": [[18.4, -43], [20.2, -44], [20.5, -46], [19.2, -48.2], [17.6, -48.2], [16.3, -46.2], [16.6, -44], [18.4, -43]]}], [{"view": "front", "points": [[17.8, -48.6], [18.2, -52]]}], [{"view": "front", "points": [[19.4, -48.6], [19.6, -52]]}]]},
+     {"id": "shin", "name": "Edge of the shin", "note": "Bone under the skin from knee to inner ankle, with a very slight curve.", "curves": [[{"view": "front", "points": [[19.2, -53], [20.2, -64], [21.4, -76], [22.2, -86]]}]]},
+     {"id": "tibialis", "name": "Shin muscle (tibialis)", "note": "Fills the outer side of the shin and crosses to the inside of the foot.", "curves": [[{"view": "front", "points": [[21.4, -54], [23.6, -62], [24, -72], [23.4, -82]]}]]},
+     {"id": "calf", "name": "Calf (gastrocnemius)", "note": "Two heads. The inner one is larger and reaches lower.", "curves": [
+       [{"view": "back", "points": [[14.8, -61], [16.4, -66.4], [18.8, -68.6], [20.6, -66], [22.8, -66.4], [25, -63]]}], [{"view": "back", "points": [[18.6, -51], [19.6, -58], [20.6, -66]]}]]},
+     {"id": "achilles", "name": "Heel tendon (Achilles)", "note": "Narrows above the ankle and widens again into the heel.", "curves": [[{"view": "back", "points": [[20.8, -74], [22.2, -83], [22.8, -90]]}], [{"view": "back", "points": [[25.2, -74], [24.8, -83], [25, -90]]}]]}],
+   "landmarks": [
+     {"id": "shinbump", "name": "Bump of the shin", "note": "You kneel on it.", "at": {"view": "front", "points": [[18.9, -52.6]]}},
+     {"id": "innerankle", "name": "Inner ankle", "note": "Higher than the outer ankle, in every body.", "at": {"view": "inner", "points": [[-0.6, -88.4]]}},
+     {"id": "outerankle", "name": "Outer ankle", "note": "Lower and further back than the inner ankle.", "at": {"view": "outer", "points": [[-1.8, -90.4]]}}]}]},
+
+{"id": "footpart", "name": "Foot", "note": "About one head long. A wedge with an arch on the inside.", "masses": [
+  {"id": "foot", "name": "Foot", "paired": true, "bones": ["foot"], "joins": ["shank", "toes"],
+   "note": "A wedge: high at the ankle, low at the toes. The heel sticks out behind the leg.",
+   "primitive": {"kind": "foot", "width": 0.95},
+   "planes": [{"name": "Top of the foot", "faces": [0, 1, 0.5]}, {"name": "Outer edge", "faces": [1, 0, 0]}, {"name": "Arch", "faces": [-1, 0, 0]}, {"name": "Heel", "faces": [0, 0, -1]}, {"name": "Sole", "faces": [0, -1, 0]}],
+   "muscles": [
+     {"id": "arch", "name": "Arch", "note": "The inside of the foot is lifted. On the outside the edge stays on the ground.", "curves": [[{"view": "inner", "points": [[-2.6, -96], [1.6, -94.8], [6, -95], [9.6, -96.4]]}]]}],
+   "landmarks": [
+     {"id": "heel", "name": "Heel", "note": "Leave room for it behind the ankle.", "at": {"view": "back", "points": [[24.6, -95]]}}]},
+  {"id": "toes", "name": "Toes", "paired": true, "bones": ["toe"], "joins": ["foot"], "note": "One block first. Their tips make a curve, highest at the first or second toe.", "primitive": {"kind": "toes"}, "planes": [], "muscles": [], "landmarks": []}]}
+],
+"features": [
+  {"id": "upperlid", "name": "Upper lid", "curves": [[{"view": "front", "points": [[2.05, 73.0], [2.6, 73.42], [3.4, 73.62], [4.1, 73.45], [4.6, 73.1]]}]], "weight": 1.25},
+  {"id": "lowerlid", "name": "Lower lid", "curves": [[{"view": "front", "points": [[2.3, 72.85], [2.9, 72.7], [3.6, 72.72], [4.3, 72.92]]}]], "weight": 0.6},
+  {"id": "iris", "name": "Iris", "curves": [[{"view": "front", "points": [[2.86, 73.5], [2.72, 73.15], [2.95, 72.76]]}], [{"view": "front", "points": [[3.74, 73.55], [3.88, 73.15], [3.65, 72.76]]}]], "weight": 0.7, "bones": ["eye"]},
+  {"id": "pupil", "name": "Pupil", "curves": [[{"view": "front", "points": [[3.3, 73.4], [3.5, 73.2], [3.3, 73.0], [3.1, 73.2], [3.3, 73.4]]}]], "weight": 1.3, "bones": ["eye"]},
+  {"id": "lidcrease", "name": "Fold of the lid", "curves": [[{"view": "front", "points": [[2.3, 73.7], [3.2, 74.1], [4.2, 73.95], [4.9, 73.45]]}]], "weight": 0.5},
+  {"id": "browhair", "name": "Eyebrow", "curves": [[{"view": "front", "points": [[1.3, 74.6], [2.8, 75.2], [4.4, 75.3], [5.7, 74.6]]}]], "weight": 0.9},
+  {"id": "nosewing", "name": "Wing of the nose", "curves": [[{"view": "front", "points": [[1.55, 70.2], [1.86, 69.6], [1.8, 68.9], [1.45, 68.62]]}]], "weight": 0.8},
+  {"id": "nostril", "name": "Nostril", "curves": [[{"view": "front", "points": [[0.55, 68.5], [0.9, 68.75], [1.3, 68.62]]}]], "weight": 1.1},
+  {"id": "nosetip", "name": "Tip of the nose", "single": true, "curves": [[{"view": "front", "points": [[-0.45, 68.45], [0, 68.25], [0.45, 68.45]]}]], "weight": 0.8},
+  {"id": "mouthline", "name": "Line of the mouth", "single": true, "curves": [[{"view": "front", "points": [[-2.5, 65.95], [-1.4, 66.1], [-0.5, 66.12], [0, 66.06], [0.5, 66.12], [1.4, 66.1], [2.5, 65.95]]}]], "weight": 1.2},
+  {"id": "upperlip", "name": "Upper lip", "single": true, "curves": [[{"view": "front", "points": [[-2.4, 66.05], [-1.4, 66.75], [-0.55, 67.15], [0, 67.0], [0.55, 67.15], [1.4, 66.75], [2.4, 66.05]]}]], "weight": 0.5},
+  {"id": "lowerlip", "name": "Lower lip", "single": true, "curves": [[{"view": "front", "points": [[-1.3, 64.8], [-0.6, 64.5], [0, 64.45], [0.6, 64.5], [1.3, 64.8]]}]], "weight": 0.7},
+  {"id": "ear", "name": "Ear", "curves": [[{"view": "outer", "points": [[4.9, 72.2], [4.5, 73.1], [3.6, 73.3], [2.8, 72.5], [2.6, 71.3], [3, 70]]}], [{"view": "outer", "points": [[4.7, 70.3], [4.1, 69.8], [3.5, 70.4], [3.6, 71.4], [4.4, 71.8]]}]], "weight": 0.6},
+  {"id": "nails", "name": "Nails", "curves": [
+    [{"view": "back", "points": [[55.2, -15.8], [54.8, -15.0], [55.0, -14.4], [55.5, -14.45], [55.95, -15.2], [56.05, -15.6]]}],
+    [{"view": "back", "points": [[53.2, -18.0], [52.9, -17.2], [53.1, -16.75], [53.6, -16.75], [54.05, -17.5], [54.15, -17.9]]}],
+    [{"view": "back", "points": [[50.75, -18.0], [50.45, -17.2], [50.6, -16.75], [51.1, -16.75], [51.5, -17.5], [51.6, -17.9]]}],
+    [{"view": "back", "points": [[47.35, -15.8], [47.15, -15.3], [47.3, -14.9], [47.7, -14.9], [48.0, -15.35], [48.05, -15.7]]}]], "weight": 0.5}
+]
+}

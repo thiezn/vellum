@@ -1,3 +1,4 @@
+import Geometry
 import Foundation
 import simd
 
@@ -99,6 +100,13 @@ public struct BVH: Sendable {
     public func isBlocked(origin: F3, direction: F3, minDistance: Float = 1e-4, maxDistance: Float) -> Bool {
         var blocked = false
         traverse(origin, direction, minDistance, maxDistance) { _ in blocked = true; return -1 }
+        return blocked
+    }
+
+    /// The same, but triangles that `skip` names let the ray through.
+    public func isBlocked(origin: F3, direction: F3, minDistance: Float = 1e-4, maxDistance: Float, skipping skip: (Int) -> Bool) -> Bool {
+        var blocked = false
+        traverse(origin, direction, minDistance, maxDistance) { if skip($0.triangle) { return maxDistance }; blocked = true; return -1 }
         return blocked
     }
 

@@ -34,7 +34,12 @@ struct ProgressTests {
     @Test func theDailyMixIsStableForADay() {
         let calendar = Calendar(identifier: .gregorian), morning = calendar.startOfDay(for: now).addingTimeInterval(3600)
         let a = Progress([]).dailyMix(on: morning, calendar: calendar)
-        #expect(a.map(\.drill.topicID) == Course.topics.map(\.id))
+        let people: Set = ["figure", "portrait", "hands"], topics = a.map(\.drill.topicID)
+        #expect(a.count == Set(topics).count && topics.count >= 2)
+        // Once the basics are known, half of the mix is about people.
+        let known = Course.concepts.filter { !people.contains(String($0.id.split(separator: ".")[0])) }.flatMap(\.drills).map { Practised(drillID: $0.id, date: now.addingTimeInterval(-200_000), feeling: .right) }
+        let later = Progress(known).dailyMix(on: morning, calendar: calendar).map(\.drill.topicID)
+        #expect(later.count == 4 && later.filter(people.contains).count == 2, "\(later)")
         let done = a.map { Practised(drillID: $0.drill.id, date: morning, feeling: .easy) }
         let b = Progress(done).dailyMix(on: morning.addingTimeInterval(7200), calendar: calendar)
         #expect(a.map(\.drill.id) == b.map(\.drill.id) && a.map(\.seed) == b.map(\.seed))

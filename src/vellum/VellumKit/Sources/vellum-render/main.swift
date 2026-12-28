@@ -1,10 +1,13 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 import Renderer
+import Geometry
 import SceneCore
 import StageEngine
 import Exercises
+import Figure
 import UniformTypeIdentifiers
 import simd
 
@@ -102,6 +105,191 @@ case "pack-props":
         try mesh.packed.write(to: folder.appending(path: name + ".vmesh"))
         print(name, mesh.positions.count, "corners", mesh.triangleCount, "triangles", mesh.bounds.max - mesh.bounds.min)
     }
+case "figure":
+    // vellum-render figure <folder> <bodies|hands|heads> <body> <yaw> [pose...]: shaded figures.
+    let all = arguments[3] == "bodies" ? PosePreset.bodies : arguments[3] == "hands" ? PosePreset.hands : PosePreset.heads
+    let body = BodyPreset.all.first { $0.id == arguments[4] } ?? BodyPreset.all[0], renderer = try SceneRenderer()
+    let part: FigureSpec.Part = arguments[3] == "bodies" ? .body : arguments[3] == "hands" ? .hand(.right) : .bust
+    for p in all where arguments.count < 7 || arguments[6...].contains(p.id) {
+        let stance = part == .body ? time("\(p.id) stance") { p.stance(body.shape) } : Stance(pose: p.pose, pelvis: .zero)
+        let s = SceneSpec.study(FigureSpec(shape: body.shape, pose: stance.pose, part: part), pelvis: part == .body ? stance.pelvis : nil, yaw: Double(arguments[5]) ?? 25, seat: p.seat)
+        if part == .body {
+            let q = Poser(body.shape), b = q.balance(stance, contacts: p.contacts), r = ResolvedFigure(FigureSpec(shape: body.shape, pose: stance.pose)), m = r.model
+            var low: [String: Float] = [:]
+            for v in r.vertices.indices {
+                let w = (Int(m.skinStart[v])..<Int(m.skinStart[v + 1])).max { m.skinWeights[$0] < m.skinWeights[$1] }!, n = m.boneNames[Int(m.skinBones[w])]
+                low[n] = min(low[n] ?? 9, r.vertices[v].y + Float(stance.pelvis.y))
+            }
+            print("  overlap \(Int(q.depth(stance.pose) * 1000)) mm, balance \(Int((b.margin * 1000).clamped(-9999, 9999))) mm, under ground:", low.filter { $0.value < -0.004 }.sorted { $0.value < $1.value }.prefix(6).map { "\($0.key) \(Int($0.value * 1000))" })
+        }
+        if let bone = ProcessInfo.processInfo.environment["CLOSE"] {
+            // A close look at one joint: CLOSE=wrist.R
+            var c = s
+            let r = ResolvedFigure(FigureSpec(shape: body.shape, pose: stance.pose, part: part)), at = r.segment(bone).origin + s.forms[0].transform.position
+            c.camera.position = at + (s.camera.position - s.camera.target) / length(s.camera.position - s.camera.target) * 1.6
+            c.camera.target = at
+            c.camera.focalLength = 110
+            save(try await renderer.image(of: c, width: 600, height: 800, samples: 48), "close-\(body.id)-\(arguments[5])-\(p.id)-\(bone)")
+            continue
+        }
+        save(try await renderer.image(of: s, width: 450, height: 600, samples: 48), "figure-\(arguments[3])-\(body.id)-\(arguments[5])-\(p.id)")
+    }
+case "figure-lines":
+    // vellum-render figure-lines <folder> <bodies|hands|heads> <body> <yaw> [pose...]: the raw outline.
+    let all = arguments[3] == "bodies" ? PosePreset.bodies : arguments[3] == "hands" ? PosePreset.hands : PosePreset.heads
+    let body = BodyPreset.all.first { $0.id == arguments[4] } ?? BodyPreset.all[0]
+    let part: FigureSpec.Part = arguments[3] == "bodies" ? .body : arguments[3] == "hands" ? .hand(.right) : .bust
+    for p in all where arguments.count < 7 || arguments[6...].contains(p.id) {
+        let stance = part == .body ? p.stance(body.shape) : Stance(pose: p.pose, pelvis: .zero)
+        let s = SceneSpec.study(FigureSpec(shape: body.shape, pose: stance.pose, part: part), pelvis: part == .body ? stance.pelvis : nil, yaw: Double(arguments[5]) ?? 25, seat: p.seat)
+        let d = time("resolve") { LineDrawing(ResolvedScene(s)) }, l = time("outlines") { d.extractor.outlines() }
+        save(PlateRenderer.image(d.visible(l), aspect: s.camera.frame.aspect, height: 900), "raw-\(arguments[3])-\(p.id)")
+        // The construction forms over the light outline, and the joined body.
+        let figure = FigureSpec(shape: body.shape, pose: stance.pose, part: part), faint = d.visible(l).map { q in var t = q; t.strength = 0.35; return t }
+        var masses = s
+        masses.forms = ResolvedFigure(figure).solids().enumerated().map { i, m in FormSpec(id: 100 + i, name: m.id, shape: .mass(figure, m.id), transform: s.forms[0].transform) }
+        let dm = time("masses") { LineDrawing(ResolvedScene(masses)) }, lm = dm.extractor.outlines()
+        save(PlateRenderer.image(faint + dm.hidden(lm) + dm.visible(lm).map { q in Stroke(q.points, role: .primitive, formID: q.formID) }, aspect: s.camera.frame.aspect, height: 900), "mass-\(arguments[3])-\(p.id)")
+        var joined = s
+        joined.forms = [FormSpec(id: 1, name: "Body", shape: .blendedFigure(figure), transform: s.forms[0].transform)]
+        let dj = time("joined") { LineDrawing(ResolvedScene(joined)) }
+        save(PlateRenderer.image(faint + dj.visible(dj.extractor.outlines()), aspect: s.camera.frame.aspect, height: 900), "join-\(arguments[3])-\(p.id)")
+    }
+case "pose-speed":
+    // vellum-render pose-speed <folder>: the parts of one step of dragging a hand, in milliseconds, each the middle of 20.
+    let shape = BodyPreset.all[0].shape, poser = Poser(shape), clock = ContinuousClock()
+    var stance = PosePreset.bodies[0].stance(shape)
+    func median(_ name: String, _ work: () -> Void) {
+        let t = (0..<20).map { _ in clock.measure(work) / .milliseconds(1) }.sorted()
+        print("\(name): \((t[10] * 100).rounded() / 100) ms, slowest \((t[19] * 100).rounded() / 100)")
+    }
+    let model = BodyModel.shared
+    _ = ResolvedFigure(FigureSpec(shape: shape, pose: stance.pose)).solids()
+    var k = 0.0
+    median("solve") { k += 0.01; stance = poser.dragged(.hand(.left), to: poser.place(.hand(.left), in: stance) + V3(0.01, 0.01, 0.01), from: stance, contacts: [.foot(.left), .foot(.right)], steps: 3) }
+    let r = ResolvedFigure(FigureSpec(shape: shape, pose: stance.pose))
+    median("skin and relax") { _ = ResolvedFigure(FigureSpec(shape: shape, pose: stance.pose)) }
+    median("skin only") { _ = model.skin(r.vertices, r.posed.moves) }
+    median("coarse mesh") { _ = r.mesh(smoothing: 0) }
+    median("smooth mesh") { _ = r.mesh(smoothing: 1) }
+    let coarse = r.mesh(smoothing: 0)
+    median("tree of coarse mesh") { _ = BVH(positions: coarse.positions, indices: coarse.indices) }
+    median("balance") { _ = poser.balance(stance) }
+case "shape-speed":
+    // vellum-render shape-speed <folder>: what a slider of the body costs, and the first scene after launch.
+    let clock = ContinuousClock()
+    print("first study", clock.measure { _ = SceneSpec.study(FigureSpec(shape: BodyPreset.all[0].shape, pose: PosePreset.bodies[1].stance(BodyPreset.all[0].shape).pose)) })
+    print("second study", clock.measure { _ = SceneSpec.study(FigureSpec(shape: BodyPreset.all[1].shape, pose: PosePreset.bodies[1].stance(BodyPreset.all[1].shape).pose)) })
+    var shape = BodyPreset.all[0].shape
+    var poser: Poser?
+    for i in 1...3 {
+        shape.build = 0.5 + Double(i) * 0.05
+        print("rest body", clock.measure { poser = Poser(shape) }, "again", clock.measure { poser = Poser(shape) }, "settle", clock.measure { _ = poser!.settled(PosePreset.bodies[1].pose, on: PosePreset.bodies[1].contacts) }, "draft mesh", clock.measure { _ = ResolvedFigure(FigureSpec(shape: shape, pose: PosePreset.bodies[1].pose)).mesh(smoothing: 0) })
+    }
+case "drag":
+    // vellum-render drag <folder>: how far each handle follows when it is pulled, and what holds it back.
+    let shape = BodyPreset.all[0].shape, poser = Poser(shape), start = PosePreset.bodies[0].stance(shape), held = poser.contacts(in: start)
+    for (h, move) in [(PoseHandle.hips, V3(0, -0.15, 0)), (.chest, V3(0, 0, 0.12)), (.hand(.left), V3(0.1, 0.35, 0.3)), (.foot(.right), V3(-0.1, 0.25, 0.25))] {
+        var s = start
+        let from = poser.place(h, in: start)
+        for k in 1...30 {
+            s = poser.dragged(h, to: from + move * (Double(k) / 30), from: s, contacts: held, steps: 3)
+            if k % 6 == 0 { print(h.name, k, "moved", poser.place(h, in: s) - from, "depth", poser.depth(s.pose), "knee", s.pose[.knee, .left].bend, "pelvis", s.pelvis.y) }
+        }
+    }
+    for n in [3, 10, 60] {
+        let a = poser.dragged(.hips, to: poser.place(.hips, in: start) + V3(0, -0.15, 0), from: start, contacts: held, steps: n)
+        func at(_ b: String) -> V3 { a.pelvis + poser.skeleton.segment(b, in: poser.skeleton.posed(a.pose)).origin }
+        print("steps", n, "pelvis", a.pelvis, "hip", a.pose[.hip, .left], "knee", a.pose[.knee, .left].bend, "ankle", a.pose[.ankle, .left], "toes", a.pose[.toes, .left].bend, "foot", at("foot.L"), at("toe3-1.L"), "contacts", poser.contacts(in: a).count)
+    }
+    for b in BodyPreset.all {
+        let stance = PosePreset.bodies[0].stance(b.shape), r = ResolvedFigure(FigureSpec(shape: b.shape, pose: stance.pose))
+        let far = r.solids().filter { $0.kind == .round && $0.rings.count > 1 && !$0.mass.hasSuffix(".R") }.map { s -> String in
+            let along = normalize(s.rings[s.rings.count - 1].centre - s.rings[0].centre), mid = s.centre, reach = s.rings.map { max(length($0.u), length($0.v)) }.max()! * 1.4
+            let d = r.vertices.filter { v in let q = v.double - mid; return abs(dot(q, along)) < 0.02 && length(q - along * dot(q, along)) < reach }.map { Double(s.distance($0)) }.sorted()
+            return d.isEmpty ? "\(s.id) -" : "\(s.id) \(Int(d[d.count / 10] * 1000))/\(Int(d[d.count / 2] * 1000))/\(Int(d[d.count * 9 / 10] * 1000))"
+        }
+        print(b.id, far.joined(separator: ", "))
+    }
+case "body-sizes":
+    // vellum-render body-sizes <folder>: waist, hip and calf of a man and a woman for several builds, in cm, and the volume in litres.
+    for sex in [0.0, 1.0] { for muscle in [0.2, 0.5, 0.9] { for build in [0, 0.25, 0.5, 0.75, 1.0] {
+        let shape = BodyShape(sex: sex, age: 0.1, height: 0.5, build: build, muscle: muscle, proportions: 0.4), m = BodyModel.shared, v = m.rest(shape).vertices
+        let top = v.map(\.y).max()!, low = v.map(\.y).min()!, tall = top - low
+        func size(_ at: Float, _ reach: Float) -> String {
+            let s = v.filter { abs($0.y - (low + tall * at)) < 0.012 && abs($0.x) < reach }
+            return "\(Int(((s.map(\.x).max() ?? 0) - (s.map(\.x).min() ?? 0)) * 100)) x \(Int(((s.map(\.z).max() ?? 0) - (s.map(\.z).min() ?? 0)) * 100))"
+        }
+        let volume = m.quads.reduce(Float(0)) { sum, q in let a = v[Int(q.x)], b = v[Int(q.y)], c = v[Int(q.z)], d = v[Int(q.w)]; return sum + (dot(a, cross(b, c)) + dot(a, cross(c, d))) / 6 }
+        print("sex \(sex) muscle \(muscle) build \(build): tall \(Int(tall * 100)), waist \(size(0.62, 0.24)), hips \(size(0.52, 0.28)), volume \(Int(volume * 1000))")
+    } } }
+case "figure-stages":
+    // vellum-render figure-stages <folder> <bodies|hands|heads> <body> <yaw> [pose...]: every step of a construction.
+    let all = arguments[3] == "bodies" ? PosePreset.bodies : arguments[3] == "hands" ? PosePreset.hands : PosePreset.heads
+    let body = BodyPreset.all.first { $0.id == arguments[4] } ?? BodyPreset.all[0]
+    let part: FigureSpec.Part = arguments[3] == "bodies" ? .body : arguments[3] == "hands" ? .hand(.right) : .bust
+    for p in all where arguments.count < 7 || arguments[6...].contains(p.id) {
+        let stance = part == .body ? p.stance(body.shape) : Stance(pose: p.pose, pelvis: .zero)
+        let s = SceneSpec.study(FigureSpec(shape: body.shape, pose: stance.pose, part: part), pelvis: part == .body ? stance.pelvis : nil, yaw: Double(arguments[5]) ?? 25, seat: p.seat)
+        let builder = time("\(p.id) builder") { StageBuilder(s) }
+        var ghost: [Stroke] = []
+        for (i, k) in StageKind.figure.enumerated() {
+            let stage = time("  \(k.rawValue)") { builder.stage(k) }
+            save(PlateRenderer.image(ghost + stage.strokes, aspect: s.camera.frame.aspect, height: 900), "stage-\(arguments[3])-\(body.id)-\(p.id)-\(i + 1)")
+            if k.staysOnSheet { ghost = (k == .contour ? [] : ghost.map { q in var t = q; t.strength *= 0.35; return t }) + stage.strokes.map { q in var t = q; t.strength *= k == .contour ? 1 : 0.3; return t } }
+        }
+    }
+case "figure-map":
+    // vellum-render figure-map <folder> <view> <x0> <x1> <y0> <y1> [bones...]: the reference body seen square on, with a grid in centimetres.
+    let r = SurfaceMap.reference, n = arguments.dropFirst(4).prefix(4).map { Double($0)! / 100 }, view = SurfaceMap.View(rawValue: arguments[3])!
+    let wide = n[1] - n[0], tall = n[3] - n[2], scale = 1100 / max(wide, tall), w = Int(wide * scale), h = Int(tall * scale)
+    let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let only = Array(arguments.dropFirst(8))
+    let map = SurfaceMap(bones: only)
+    // Triangles straight into a depth buffer.
+    var depth = [Double](repeating: -.infinity, count: w * h), grey = [UInt8](repeating: 255, count: w * h)
+    var smooth = [V3](repeating: .zero, count: map.skin.count)
+    for t in map.triangles {
+        let a = map.skin[Int(t.x)].double, c = cross(map.skin[Int(t.y)].double - a, map.skin[Int(t.z)].double - a)
+        for i in 0..<3 { smooth[Int(t[i])] += c }
+    }
+    let lamp = normalize(view.towards * 0.8 + view.across * -0.6 + V3(0, 0.6, 0))
+    for t in map.triangles {
+        let c = (0..<3).map { map.skin[Int(t[$0])].double }, q = c.map { V2((dot($0, view.across) - n[0]) * scale, (dot($0, view.up) - n[2]) * scale) }
+        let area = cross2(q[1] - q[0], q[2] - q[0]), lo = simd_min(q[0], simd_min(q[1], q[2])), hi = simd_max(q[0], simd_max(q[1], q[2]))
+        guard abs(area) > 1e-9, hi.x > 0, hi.y > 0, lo.x < Double(w - 1), lo.y < Double(h - 1) else { continue }
+        for y in max(0, Int(lo.y))...min(h - 1, Int(hi.y) + 1) { for x in max(0, Int(lo.x))...min(w - 1, Int(hi.x) + 1) {
+            let p = V2(Double(x) + 0.5, Double(y) + 0.5), k1 = cross2(p - q[0], q[2] - q[0]) / area, k2 = cross2(q[1] - q[0], p - q[0]) / area, k0 = 1 - k1 - k2
+            guard k0 >= 0, k1 >= 0, k2 >= 0 else { continue }
+            let z = dot(c[0], view.towards) * k0 + dot(c[1], view.towards) * k1 + dot(c[2], view.towards) * k2, i = (h - 1 - y) * w + x
+            if z > depth[i] {
+                depth[i] = z
+                let m = normalize(smooth[Int(t.x)] * k0 + smooth[Int(t.y)] * k1 + smooth[Int(t.z)] * k2)
+                grey[i] = UInt8(pow(max(0, dot(m, lamp)), 0.8) * 215 + 25)
+            }
+        } }
+    }
+    let provider = CGDataProvider(data: Data(grey) as CFData)!
+    context.draw(CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: [], provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!, in: CGRect(x: 0, y: 0, width: w, height: h))
+    let every = max(wide, tall) > 0.8 ? 0.05 : max(wide, tall) > 0.3 ? 0.02 : 0.01
+    func label(_ t: String, _ x: Double, _ y: Double) {
+        let a = NSAttributedString(string: t, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName("Helvetica" as CFString, 15, nil), NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 0.9, green: 0.1, blue: 0, alpha: 1)])
+        context.textPosition = CGPoint(x: x, y: y)
+        CTLineDraw(CTLineCreateWithAttributedString(a), context)
+    }
+    for (lo, hi, isX) in [(n[0], n[1], true), (n[2], n[3], false)] {
+        var k = Int((lo / every).rounded(.up))
+        while Double(k) * every <= hi {
+            let at = (Double(k) * every - lo) * scale, strong = k % 5 == 0
+            context.setFillColor(CGColor(red: 1, green: 0.2, blue: 0, alpha: strong ? 0.55 : 0.22))
+            context.fill(isX ? CGRect(x: at, y: 0, width: 1.5, height: Double(h)) : CGRect(x: 0, y: at, width: Double(w), height: 1.5))
+            let t = "\(Int((Double(k) * every * 100).rounded()))"
+            if isX { label(t, at + 2, 3) } else { label(t, 2, at + 2) }
+            k += 1
+        }
+    }
+    save(context.makeImage(), "map-\(arguments[3])-\(arguments[4])-\(arguments[6])")
+    if only.isEmpty { for b in ["root", "spine05", "spine04", "spine03", "spine02", "spine01", "neck01", "neck02", "neck03", "head", "clavicle.L", "shoulder01.L", "upperarm01.L", "lowerarm01.L", "wrist.L", "finger3-1.L", "upperleg01.L", "lowerleg01.L", "foot.L", "toe3-1.L"] { let o = r.segment(b).origin; print(b, String(format: "%.1f %.1f %.1f", o.x * 100, o.y * 100, o.z * 100)) } }
 case "props":
     for (k, kind) in PropKind.allCases.enumerated() {
         var s = SceneSpec(lights: SceneSpec.basicForms.lights)

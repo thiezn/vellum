@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import Interaction
 import ImageIO
+import Geometry
 import SceneCore
 import StageEngine
 import SwiftUI

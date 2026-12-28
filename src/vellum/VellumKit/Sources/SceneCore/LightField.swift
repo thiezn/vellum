@@ -1,3 +1,4 @@
+import Geometry
 import Dispatch
 import Foundation
 import simd

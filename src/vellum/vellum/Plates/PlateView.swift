@@ -1,6 +1,7 @@
 import Interaction
 import Journal
 import Renderer
+import Geometry
 import SceneCore
 import StageEngine
 import SwiftData

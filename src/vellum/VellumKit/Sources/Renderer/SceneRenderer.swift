@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Metal
+import Geometry
 import SceneCore
 import simd
 
@@ -79,10 +80,14 @@ public final class SceneRenderer {
 
     // MARK: Scene
 
-    /// Takes a new scene. Returns whether the picture has to start again.
+    /// Whether figures are shown with coarse skin, because they are being posed.
+    public private(set) var isDraft = false
+
+    /// Takes a new scene. Returns whether the picture has to start again. A draft shows figures with coarser skin, which
+    /// is quick enough to follow a hand; call again without it when things are still.
     @discardableResult
-    public func update(_ new: SceneSpec) throws -> Bool {
-        guard new != spec || buffers == nil else { return false }
+    public func update(_ new: SceneSpec, isDraft draft: Bool = false) throws -> Bool {
+        guard new != spec || buffers == nil || (isDraft && !draft) else { return false }
         // Materials and names do not change the triangles.
         let shapes = new.forms.map { f in
             var f = f
@@ -90,7 +95,11 @@ public final class SceneRenderer {
             f.name = ""
             return f
         }
-        if buffers == nil || shapes != geometryKey || hasGround != new.environment.hasGround { try rebuild(new, shapes) }
+        if buffers == nil || shapes != geometryKey || hasGround != new.environment.hasGround || (isDraft && !draft) {
+            if isDraft && !draft { meshes = meshes.filter { !$0.value.spec.shape.isFigure } }
+            isDraft = draft && shapes.contains { $0.shape.isFigure }
+            try rebuild(new, shapes)
+        }
         materials = new.forms.map(\.material) + (new.environment.hasGround ? [new.environment.ground] : [])
         formIDs = new.forms.map(\.id)
         spec = new
@@ -101,7 +110,7 @@ public final class SceneRenderer {
     private func rebuild(_ new: SceneSpec, _ shapes: [FormSpec]) throws {
         var all = Mesh(), owner: [UInt32] = []
         for (i, f) in shapes.enumerated() {
-            if meshes[f.id]?.spec != f { meshes[f.id] = (f, f.localMesh().transformed(by: f.transform)) }
+            if meshes[f.id]?.spec != f { meshes[f.id] = (f, f.localMesh(detail: isDraft && f.shape.isFigure ? 48 : 96).transformed(by: f.transform)) }
             guard let m = meshes[f.id]?.mesh else { continue }
             all.append(m)
             owner += [UInt32](repeating: UInt32(i), count: m.triangleCount)

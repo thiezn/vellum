@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Metal
+import Geometry
 import SceneCore
 import StageEngine
 import simd

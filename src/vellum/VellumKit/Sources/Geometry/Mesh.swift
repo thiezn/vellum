@@ -1,6 +1,16 @@
 import Foundation
 import simd
 
+/// A half-space cut in the form's local space. Everything on the positive side of the plane is removed.
+public struct CutPlane: Codable, Hashable, Sendable {
+    public var normal: V3
+    public var offset: Double
+    public init(normal: V3, offset: Double) {
+        self.normal = normalize(normal)
+        self.offset = offset
+    }
+}
+
 /// Triangles with per-corner smooth normals. Hard edges are places where neighbouring triangles disagree on the normal.
 public struct Mesh: Sendable, Hashable {
     public var positions: [F3] = []

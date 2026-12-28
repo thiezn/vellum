@@ -1,4 +1,5 @@
 import Interaction
+import Geometry
 import SceneCore
 import SwiftUI
 import simd

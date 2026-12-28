@@ -1,5 +1,6 @@
 import CoreGraphics
 import Interaction
+import Geometry
 import SceneCore
 import StageEngine
 import Testing

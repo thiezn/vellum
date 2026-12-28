@@ -1,3 +1,4 @@
+import Geometry
 import Foundation
 
 /// The few values that describe a picture best, as squinting finds them: lightnesses are grouped so that each differs

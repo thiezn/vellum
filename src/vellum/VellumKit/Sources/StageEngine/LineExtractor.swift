@@ -1,4 +1,5 @@
 import Foundation
+import Geometry
 import SceneCore
 import simd
 
@@ -33,11 +34,13 @@ public struct LineExtractor: Sendable {
 
     let scene: ResolvedScene
     let topologies: [MeshTopology?]
+    private let standsOnSkin: Bool
     /// Spacing of visibility tests, in plate heights.
     let spacing = 0.004
 
     public init(_ scene: ResolvedScene) {
         self.scene = scene
+        standsOnSkin = scene.spec.forms.contains { switch $0.shape { case .figure, .mass, .blendedFigure: true; default: false } }
         topologies = scene.forms.map { $0.id == ResolvedScene.groundID ? nil : MeshTopology($0.mesh) }
     }
 
@@ -200,6 +203,17 @@ public struct LineExtractor: Sendable {
         return join(segments, count: crossings.count).flatMap { trace($0.map { crossings[$0] }, kind: .slice, form: form, smooth: false) }
     }
 
+    /// A line that lies on a form's skin, given as places and normals in world space.
+    public func surface(_ points: [(position: V3, normal: V3)], formID: Int) -> [TracedLine] {
+        guard points.count > 1, let form = scene.forms.firstIndex(where: { $0.id == formID }) else { return [] }
+        return trace(points.map { p in Sample(position: p.position, normal: p.normal, isFacing: dot(normalize(p.normal), eye.toEye(from: p.position)) > 0.06) }, kind: .crease, form: form, smooth: true)
+    }
+
+    /// Whether the eye can see a place on a form's skin.
+    public func isSeen(_ p: V3, normal: V3) -> Bool {
+        dot(normalize(normal), eye.toEye(from: p)) > 0.1 && !isHidden(Sample(position: p, normal: normal, isFacing: true))
+    }
+
     /// Curves where forms run into each other.
     public func intersections() -> [TracedLine] {
         var out: [TracedLine] = []
@@ -333,7 +347,12 @@ public struct LineExtractor: Sendable {
         // The edge on which a form stands is not hidden by the ground it touches.
         if scene.spec.environment.hasGround, s.position.y > -1e-4 { p.y = max(p.y, 0.0002 * scale) }
         let reach = eye.isOrthographic ? 60 : distance(p, eye.origin)
-        return scene.bvh.isBlocked(origin: p.float, direction: (eye.isOrthographic ? view : normalize(eye.origin - p)).float, maxDistance: Float(reach))
+        let direction = (eye.isOrthographic ? view : normalize(eye.origin - p)).float
+        // Skin gives way where it rests, so a body may dip into the ground a little. Its outline is drawn all the same.
+        if standsOnSkin, s.position.y > -0.06, s.position.y < 0.01, let ground = scene.forms.firstIndex(where: { $0.id == ResolvedScene.groundID }) {
+            return scene.bvh.isBlocked(origin: p.float, direction: direction, maxDistance: Float(reach)) { Int(scene.formOfTriangle[$0]) == ground }
+        }
+        return scene.bvh.isBlocked(origin: p.float, direction: direction, maxDistance: Float(reach))
     }
 
     private func removeShortRuns(_ flags: inout [Bool], _ points: [V2], shorterThan limit: Double, setting value: Bool) {

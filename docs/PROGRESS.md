@@ -1,7 +1,7 @@
 # Vellum: progress
 
 ## Now
-M4 Figure, hand and head.
+M5 Journal.
 
 ## Done
 - Gate: Xcode MCP server read, built and searched docs; git push verified (2026-12-28).
@@ -18,7 +18,13 @@ M4 Figure, hand and head.
   - Accepted: every stage of every concept's drill was rendered at all three levels and looked at (well over 5 per topic), and faults were fixed. `CourseTests` checks all drills with 6 seeds each against their limits; `ProgressTests` follows the suggestions through the whole course in order.
   - Looked at on iPhone, iPad (portrait) and Mac.
 
+- **M4 Figure, hand and head** (2026-12-28). `Tools/anny/export.py` turns Anny 0.6.2 into `body.vbody` (13,718 vertices, 104 bones, blendshapes). `Figure` blends, places joints and skins it, and holds joint limits, the posing solver, self-collision, balance, body measures, presets, the annotation (`anatomy.json`) and the construction forms, which refit to every body. `StageEngine/FigureStages` draws gesture, masses, limbs, connection, contour, anatomy and two light steps, plus a head-unit chart. The course has 3 new topics, 24 concepts, 72 drills. The lab has a figure panel (poses, body, local proportions, finger and head joints), pose handles, a balance overlay, and a tap names any part, also on drill sheets.
+  - Accepted: `BodyModelTests` compares 14 shape and pose combinations with meshes from Anny (under 1 mm). 11 body poses, 5 hands and 4 heads were rendered at every step and looked at; 3 poses were repeated on 4 body types. `PosingTests`, `BodyTests`, `FigureStageTests` and `LabFigureTests` guard it.
+  - Looked at on iPhone, iPad (portrait) and Mac. Dragging was tested through `LabInteraction`, not by hand.
+  - Measured on an M1 Max: a drag step 5 ms, skinning 1.4 ms, a body slider step about 22 ms, the first figure scene after launch about 0.1 s.
+
 ## How to look at things
+- Figures: `-open lab:figure | lab:hand | lab:head -panel figure -body YES`, `-open drill:figure.anatomy.1 -mode steps -stage 3.99 -tapX 0.37 -tapY 0.35`. `vellum-render figure-stages <folder> <bodies|hands|heads> <body> <yaw> <pose>` renders all steps.
 - `Tools/kit.sh run vellum-render drill <folder> <seed> form.box.2 light.shadows.1` renders every step of a drill.
 - Course launch arguments: `-open topic:form | concept:form.box | drill:form.box.2 | mix | compare:solids`, `-seed 4 -mode <subject|steps|check> -stage 1.99 -play YES -set YES -finish YES`, and `-open lab:solids -panel frame -keep YES`.
 - Mac screenshots: copy the app from the check build, give the copy another bundle identifier (`PlistBuddy`), sign it ad hoc again with the same entitlements, and run that. It gets its own container and does not touch your data.
@@ -40,9 +46,17 @@ See the milestones in `PLAN.md`.
 - The cast shadow line on a round form stops just short of the terminator.
 
 - iPad landscape has not been looked at; it uses the same wide layout as the Mac.
+- Figures: the thigh and lower leg cylinders meet in a small step at the knee, and a short stray tick can stay at the cut edge of a bust.
+- The pose handles have not been tried with a finger on a device yet.
 - Tiny stray lines can remain near the corner of a seam in `form.joined` drawings.
 
 ## Decisions
+- 2026-12-28: bodies are skinned on the CPU for drawing and tracing, because the drawing needs the vertices there. `BodySkinner` does the same in Metal for the cloth in M8; a test compares the two.
+- 2026-12-28: a figure uses a coarse mesh while it moves and the smooth one when it is still.
+- 2026-12-28: children appear only as `Mannequin`, a jointed doll with head-unit proportions. The detailed body starts at a young adult.
+- 2026-12-28: head units are measured from the crown, and left out where the head is foreshortened, because a short head is no unit.
+- 2026-12-28: the daily mix takes two topics from the fundamentals and two from figure, portrait and hands, as far as these are open.
+- 2026-12-28: `SceneCore` depends on `Figure`, because a figure is a form in a scene. Shared math and meshes moved to a `Geometry` module.
 - 2026-12-28: a drill's level is done when it did not feel hard. The learner judges, the app does not score.
 - 2026-12-28: nothing in the course is locked. Cards only say which concept helps first.
 - 2026-12-28: drawings always lie on light paper, also in dark mode, because inverted values would teach light wrongly.
@@ -53,6 +67,6 @@ See the milestones in `PLAN.md`.
 - 2026-12-28: daylight and lamps are separate modes, because true sunlight makes any lamp invisible.
 - 2026-12-28: gloss counts as matte after a matte bounce (no caustics); focused light only showed as specks.
 - 2026-12-28: exposure follows the light falling on the camera target, with 72% adaptation to the main light's colour, so shadows show their hue shift without a colour cast over everything.
-- 2026-12-28: signing team left unset in the project; choose yours in Xcode to run on a device.
+- 2026-12-28: the project signs with the team that Xcode set when the project was created.
 - 2026-12-28: visionOS removed from the target; the brief covers iPhone, iPad and Mac.
 - 2026-12-28: added a `StageEngine` module to the ones in the brief, because fundamentals, figure, export and feedback all share it.

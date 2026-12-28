@@ -1,4 +1,5 @@
 import MetalKit
+import Geometry
 import SceneCore
 import SwiftUI
 
@@ -44,9 +45,11 @@ final class RenderDriver: NSObject, MTKViewDelegate {
         let size = view.drawableSize
         guard size.width >= 8, size.height >= 8 else { return }
         do {
-            if let pending { try renderer.update(pending); self.pending = nil }
-            guard renderer.spec != nil else { return }
             let isMoving = ContinuousClock.now - lastChange < .milliseconds(140)
+            // The first picture is a good one at once; later changes are followed coarsely and refined when they stop.
+            if let pending { try renderer.update(pending, isDraft: isMoving && renderer.spec != nil); self.pending = nil }
+            else if !isMoving, renderer.isDraft, let spec = renderer.spec { try renderer.update(spec) }
+            guard renderer.spec != nil else { return }
             if !isMoving && !wasMoving && renderer.samples >= Self.enough {
                 // Nothing left to improve. One last frame shows changes of selection.
                 try present(view, pass: nil, isMoving: false)

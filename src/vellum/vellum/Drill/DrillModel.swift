@@ -3,6 +3,7 @@ import Exercises
 import Foundation
 import Observation
 import Renderer
+import Geometry
 import SceneCore
 import StageEngine
 
@@ -33,6 +34,10 @@ import StageEngine
     var set: TimedSet?
     /// A finished set, waiting for the learner's verdict.
     var finished: (seconds: Double, seeds: [UInt64])?
+    /// The part of a figure that was tapped, and where.
+    private(set) var inspected: (answer: FigureProbe.Answer, place: V2)?
+    var hasFigure: Bool { scene.forms.contains { $0.shape.isFigure } }
+    func inspect(at plate: V2?) { inspected = plate.flatMap { p in FigureProbe(scene).answer(at: p).map { ($0, p) } } }
     private let opened = Date.now
     private var player: Task<Void, Never>?
 
@@ -68,6 +73,7 @@ import StageEngine
     func vary() {
         guard item.scene == nil else { return }
         stop()
+        inspected = nil
         item = .fresh(item.drill)
         scene = Generator.scene(item.drill, seed: item.seed)
         place = 0

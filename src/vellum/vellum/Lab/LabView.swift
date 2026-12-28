@@ -2,6 +2,7 @@ import Exercises
 import Interaction
 import Journal
 import Renderer
+import Geometry
 import SceneCore
 import StageEngine
 import SwiftData
@@ -11,10 +12,10 @@ import simd
 /// A lab: a live scene that fills the window, with glass controls on top.
 struct LabView: View {
     enum Panel: String, CaseIterable, Identifiable {
-        case view, lens, guides, forms, light, study, frame
+        case figure, view, lens, guides, forms, light, study, frame
         var id: Self { self }
         var title: String { rawValue.capitalized }
-        var symbol: String { switch self { case .view: "cube"; case .lens: "camera.aperture"; case .guides: "point.topleft.down.to.point.bottomright.curvepath"; case .forms: "square.on.circle"; case .light: "lightbulb"; case .study: "circle.lefthalf.filled"; case .frame: "crop" } }
+        var symbol: String { switch self { case .figure: "figure.arms.open"; case .view: "cube"; case .lens: "camera.aperture"; case .guides: "point.topleft.down.to.point.bottomright.curvepath"; case .forms: "square.on.circle"; case .light: "lightbulb"; case .study: "circle.lefthalf.filled"; case .frame: "crop" } }
     }
 
     let starter: LabStarter
@@ -48,6 +49,12 @@ struct LabView: View {
         _panel = State(initialValue: panel)
     }
 
+    /// Figures get their own panel; the guides are about straight edges, which a figure has none of.
+    private var panels: [Panel] {
+        let hasFigure = model.spec.forms.contains { $0.shape.isFigure }, hasEdges = model.spec.forms.contains { !$0.shape.isFigure && $0.name != "Seat" }
+        return Panel.allCases.filter { $0 == .figure ? hasFigure : $0 == .guides ? hasEdges || !hasFigure : true }
+    }
+
     private var guided: Set<Int> { model.selection.map { [$0] } ?? [] }
 
     var body: some View {
@@ -67,6 +74,7 @@ struct LabView: View {
                     if !model.study.hidden.isEmpty { StrokeCanvas(strokes: model.study.hidden, frame: frame) }
                     StudyOverlay(study: model.study, spec: model.spec, selectedLight: model.selectedLight, showsLamps: isLighting, frame: frame)
                     GuideOverlay(spec: model.spec, selection: model.selection, tool: model.tool, frame: frame, guide: guide, showsHorizon: model.showsHorizon && !isFraming, showsConvergence: model.showsConvergence && !isFraming, showsHandles: showsHandles)
+                    if showsHandles { FigureOverlay(model: model, pulled: interaction.pulled, frame: frame) }
                     if let v = model.viewfinder { FinderOverlay(finder: v, frame: frame, showsThirds: model.showsThirds, showsDiagonals: model.showsDiagonals, isEditing: isFraming) }
                 }
             }
@@ -86,6 +94,14 @@ struct LabView: View {
             .accessibilityAdjustableAction { model.edit { [d = $0] s in s.camera.orbit(yaw: d == .increment ? 0.2 : -0.2, pitch: 0) } }
         }
         .overlay { if !model.study.zones.isEmpty { CalloutLabels(callouts: model.study.zones.map(\.callout), frame: frame, free: freeArea) } }
+        .overlay(alignment: .topLeading) {
+            if let i = model.inspected {
+                let p = frame.view(i.place)
+                Circle().stroke(.white, lineWidth: 3).stroke(Theme.sanguine, lineWidth: 1.8).frame(width: 14, height: 14).offset(x: p.x - 7, y: p.y - 7).allowsHitTesting(false).accessibilityHidden(true)
+                PartCard(title: i.answer.title, path: i.answer.path, note: i.answer.note) { model.inspect(at: nil) }
+                    .padding(.top, freeArea.minY + 10).padding(.horizontal, 16)
+            }
+        }
         // The picture is on paper and stays light, and so do the marks on it.
         .environment(\.colorScheme, .light)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
@@ -96,12 +112,12 @@ struct LabView: View {
                 isFramed = true
                 model.frameIfCropped()
             }
-            model.setView(aspect: size.width / size.height, shift: model.reachable(shift))
+            show(placing)
             #if DEBUG
             if panel == .frame { model.placeViewfinder() }
             #endif
         }
-        .task(id: shift) { await slide(to: model.reachable(shift)) }
+        .task(id: freeArea) { await slide() }
         .ignoresSafeArea()
         .overlay(alignment: width == .compact ? .bottom : .bottomTrailing) { controls(guide) }
         .navigationTitle(title)
@@ -157,18 +173,27 @@ struct LabView: View {
     }
 
     /// Slides the picture out from under a panel that opens.
-    private func slide(to goal: V2) async {
+    private func slide() async {
         guard canvas.height > 8 else { return }
-        let aspect = canvas.width / canvas.height, start = model.shift
+        let start = (shift: model.shift, zoom: model.zoom), goal = placing
+        guard distance(start.shift, goal.shift) > 1e-4 || abs(start.zoom - goal.zoom) > 1e-4 else { return }
         if !reduceMotion {
             for k in 1..<16 {
                 let t = Double(k) / 16, ease = t * t * (3 - 2 * t)
-                model.setView(aspect: aspect, shift: mix(start, goal, t: ease))
+                show((mix(start.shift, goal.shift, t: ease), start.zoom + (goal.zoom - start.zoom) * ease))
                 do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
             }
         }
-        model.setView(aspect: aspect, shift: goal)
+        show(goal)
     }
+
+    /// Where the picture should be for the controls that are open now.
+    private var placing: (shift: V2, zoom: Double) {
+        guard canvas.height > 8, !model.stepsBack else { return (.zero, 1) }
+        let h = canvas.height, f = freeArea
+        return model.fitting(from: V2(f.minX, f.minY) / h, to: V2(f.maxX, f.maxY) / h, shift: shift)
+    }
+    private func show(_ p: (shift: V2, zoom: Double)) { model.setView(aspect: canvas.width / canvas.height, shift: p.shift, zoom: p.zoom) }
 
     /// The canvas less the title bar and the controls. Beside the panel in a wide window, above it in a tall one.
     private var freeArea: CGRect {
@@ -207,7 +232,7 @@ struct LabView: View {
             VStack(alignment: width == .compact ? .center : .trailing, spacing: 12) {
                 if let panel {
                     Group {
-                        if panel == .frame { FramePanel(model: model, group: group, keep: keepVersion) } else { LabPanel(panel: panel, model: model, guide: guide) }
+                        if panel == .frame { FramePanel(model: model, group: group, keep: keepVersion) } else { LabPanel(panel: panel, model: model, guide: guide, room: width == .compact ? canvas.height * 0.4 : canvas.height - 260) }
                     }
                         .padding(18)
                         .frame(maxWidth: 380)
@@ -215,7 +240,7 @@ struct LabView: View {
                         .transition(.opacity)
                 }
                 HStack(spacing: 4) {
-                    ForEach(Panel.allCases) { p in
+                    ForEach(panels) { p in
                         Button { withAnimation(reduceMotion ? nil : .snappy) { panel = panel == p ? nil : p } } label: {
                             VStack(spacing: 3) {
                                 Image(systemName: p.symbol).font(.title3).frame(height: 24)

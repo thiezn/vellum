@@ -1,5 +1,6 @@
 import Exercises
 import Journal
+import Geometry
 import SceneCore
 import SwiftData
 import SwiftUI
@@ -104,7 +105,7 @@ struct StudioView: View {
                     .frame(maxHeight: .infinity)
                 }
                 Text("Today's mix").font(.cardTitle)
-                Text(n == mix.count ? "All done for today." : "One drill from every topic. \(n) of \(mix.count) done.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                Text(n == mix.count ? "All done for today." : "Four drills from different topics. \(n) of \(mix.count) done.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -120,7 +121,7 @@ struct StudioView: View {
     // MARK: Topics
 
     /// The drawing that stands for each topic.
-    private static let covers = ["form": "form.objects.1", "perspective": "perspective.places.2", "light": "light.shadows.3", "composition": "composition.thumbnails.1"]
+    private static let covers = ["form": "form.objects.1", "perspective": "perspective.places.2", "light": "light.shadows.3", "composition": "composition.thumbnails.1", "figure": "figure.connect.2", "portrait": "portrait.features.2", "hands": "hands.fingers.1"]
 
     private var topics: some View {
         let progress = records.progress

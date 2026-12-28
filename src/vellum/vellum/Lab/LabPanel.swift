@@ -1,4 +1,5 @@
 import Interaction
+import Geometry
 import SceneCore
 import StageEngine
 import SwiftUI
@@ -9,10 +10,19 @@ struct LabPanel: View {
     let panel: LabView.Panel
     @Bindable var model: LabModel
     let guide: PerspectiveGuide
+    /// The height that a long panel may take before it scrolls.
+    var room = 500.0
+    @State private var figureHeight = 100.0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             switch panel {
+            case .figure:
+                ScrollView {
+                    FigurePanel(model: model, page: Self.startPage).onGeometryChange(for: Double.self) { $0.size.height } action: { figureHeight = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(figureHeight, max(room, 160)))
             case .view: viewControls
             case .lens: lensControls
             case .guides: guideControls
@@ -30,6 +40,14 @@ struct LabPanel: View {
 
     // MARK: View
 
+    private static var startPage: FigurePanel.Page {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "body") ? .body : .pose
+        #else
+        .pose
+        #endif
+    }
+
     @ViewBuilder private var viewControls: some View {
         let camera = model.spec.camera
         Picker("Picture plane", selection: Binding { camera.picturePlane } set: { model.setPicturePlane($0) }) {
@@ -41,6 +59,7 @@ struct LabPanel: View {
         .labelsHidden()
         .disabled(camera.projection == .orthographic)
         Text(explanation).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Toggle("Horizon", isOn: $model.showsHorizon)
         Toggle("Orthographic", isOn: Binding { camera.projection == .orthographic } set: { _ in model.toggleProjection() })
         ValueSlider(title: "Eye level", value: Binding { camera.position.y } set: { y in
             model.edit { s in
@@ -155,10 +174,10 @@ struct LabPanel: View {
             }
         }
         if let form = model.selectedForm {
-            Picker("Tool", selection: $model.tool) { ForEach(LabModel.Tool.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) } }
+            Picker("Tool", selection: $model.tool) { ForEach(LabModel.Tool.fitting(form.shape)) { Label($0.title, systemImage: $0.symbol).tag($0) } }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-            ForEach(0..<3, id: \.self) { axis in
+            if !form.shape.isFigure { ForEach(0..<3, id: \.self) { axis in
                 ValueSlider(title: ["Width", "Height", "Depth"][axis], value: Binding { form.shape.size[axis] * form.transform.scale[axis] } set: { v in
                     model.edit { s in
                         guard var f = s[form: form.id] else { return }
@@ -169,7 +188,7 @@ struct LabPanel: View {
                     }
                 }, range: 0.05...3, text: metres(form.shape.size[axis] * form.transform.scale[axis]), isLogarithmic: true, onEditing: editing)
                     .tint(Theme.axis(axis))
-            }
+            } }
             MaterialRow(model: model)
             HStack {
                 Button("On the ground", systemImage: "arrow.down.to.line") { model.edit { s in s[form: form.id]?.restOnGround() } }

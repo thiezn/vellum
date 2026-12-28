@@ -1,3 +1,5 @@
+import Figure
+import Geometry
 import Foundation
 import simd
 
@@ -40,16 +42,6 @@ public struct SceneSpec: Codable, Hashable, Sendable {
 
 // MARK: - Forms
 
-/// A half-space cut in the form's local space. Everything on the positive side of the plane is removed.
-public struct CutPlane: Codable, Hashable, Sendable {
-    public var normal: V3
-    public var offset: Double
-    public init(normal: V3, offset: Double) {
-        self.normal = normalize(normal)
-        self.offset = offset
-    }
-}
-
 /// A point on the outline of a turned form: distance from the axis and height.
 public struct ProfilePoint: Codable, Hashable, Sendable {
     public var radius: Double
@@ -80,6 +72,14 @@ public enum FormShape: Codable, Hashable, Sendable {
     case lathe(profile: [ProfilePoint])
     /// An everyday object at its real size.
     case prop(PropKind)
+    /// A person, or a hand or head of one.
+    case figure(FigureSpec)
+    /// One construction form of a figure, by its name: "ribcage", "thigh.L".
+    case mass(FigureSpec, String)
+    /// All construction forms of a figure joined to one simple body.
+    case blendedFigure(FigureSpec)
+    /// A doll with the proportions of an age.
+    case mannequin(Mannequin)
 }
 
 public struct FormSpec: Codable, Hashable, Sendable, Identifiable {

@@ -1,5 +1,8 @@
+import Figure
+import Geometry
 import Foundation
 import simd
+import Synchronization
 
 extension FormShape {
     /// Builds the mesh in local space. `detail` is the number of segments around a full circle.
@@ -20,6 +23,11 @@ extension FormShape {
 
         case .lathe(let profile): m.addTurned(profile.rounded(steps: max(2, detail / 16)), detail)
         case .prop(let kind): return kind.mesh
+        case .mass(let f, let id): 
+            return f.cuts.reduce(f.solids().first { $0.id == id }?.mesh ?? Mesh()) { $0.cut(by: $1) }
+        case .mannequin(let m): return m.mesh(detail: detail)
+        case .blendedFigure(let f): return ResolvedFigure(f).blended()
+        case .figure(let f): return ResolvedFigure(f).mesh(smoothing: detail > 64 ? 1 : 0)
 
         case .bevelledBox(let s, let bevel):
             // A box with its twelve edges planed off by `b` along each face. Built corner by corner, because the
@@ -105,6 +113,12 @@ extension FormShape {
         return m
     }
 
+    /// A person, or part of one.
+    public var isFigure: Bool { if case .figure = self { true } else { false } }
+
+    /// Lowest and highest corner in local space. A figure's origin is its pelvis, so its box is not centred there.
+    public var bounds: (V3, V3) { if case .figure(let f) = self { FigureSizes.shared.bounds(f) } else { (-size / 2, size / 2) } }
+
     /// Size of the shape's bounding box in local space.
     public var size: V3 {
         switch self {
@@ -113,7 +127,8 @@ extension FormShape {
         case .ellipsoid(let r): r * 2
         case .cylinder(let r, let h): V3(2 * r, h, 2 * r)
         case .cone(let r, let top, let h): V3(2 * max(r, top), h, 2 * max(r, top))
-        case .lathe, .bentBox, .bentCylinder, .torus, .prop:
+        case .figure(let f): { let b = FigureSizes.shared.bounds(f); return b.1 - b.0 }()
+        case .lathe, .bentBox, .bentCylinder, .torus, .prop, .mass, .blendedFigure, .mannequin:
             { let b = mesh(detail: 24).bounds; return (b.max - b.min).double }()
         }
     }
@@ -132,6 +147,10 @@ extension FormShape {
         case .torus: "Ring"
         case .lathe: "Turned form"
         case .prop(let kind): kind.title
+        case .mass(_, let id): Anatomy.shared.mass(id)?.name ?? "Form"
+        case .blendedFigure: "Simplified body"
+        case .mannequin(let m): m.name
+        case .figure(let f): switch f.part { case .body: "Figure"; case .hand: "Hand"; case .bust: "Head" }
         }
     }
 }
@@ -145,6 +164,18 @@ private func turn(_ t: Double) -> (sin: Double, cos: Double) {
     case 2: return (0, -1)
     case 3: return (-1, 0)
     default: return (sin(q * .pi / 2), cos(q * .pi / 2))
+    }
+}
+
+/// The bounds of the last few figures: asked for on every frame, and a body takes milliseconds to work out.
+private final class FigureSizes: Sendable {
+    static let shared = FigureSizes()
+    private let kept = Mutex<[(FigureSpec, (V3, V3))]>([])
+    func bounds(_ f: FigureSpec) -> (V3, V3) {
+        if let hit = kept.withLock({ $0.first { $0.0 == f }?.1 }) { return hit }
+        let b = ResolvedFigure(f).mesh(smoothing: 0).bounds, size = (b.min.double, b.max.double)
+        kept.withLock { k in k.append((f, size)); if k.count > 8 { k.removeFirst() } }
+        return size
     }
 }
 

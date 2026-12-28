@@ -12,6 +12,12 @@ struct CreditsView: View {
         Item(name: "Books", work: "Decorative Book Set 01", link: "https://polyhaven.com/a/decorative_book_set_01"),
     ]
 
+    private static let human = [
+        Item(name: "Body model", work: "Anny", link: "https://github.com/naver/anny"),
+        Item(name: "License", work: "Apache 2.0", link: "https://www.apache.org/licenses/LICENSE-2.0"),
+        Item(name: "Mesh and shapes", work: "MakeHuman", link: "https://static.makehumancommunity.org"),
+    ]
+
     var body: some View {
         NavigationStack {
             Form {
@@ -20,6 +26,11 @@ struct CreditsView: View {
                         if let url = URL(string: p.link) { Link(destination: url) { LabeledContent(p.name, value: p.work) } }
                     }
                 } header: { Text("Objects") } footer: { Text("Models from Poly Haven, released into the public domain under CC0 1.0. All other forms are made by Vellum itself.") }
+                Section {
+                    ForEach(Self.human) { p in if let url = URL(string: p.link) { Link(destination: url) { LabeledContent(p.name, value: p.work) } } }
+                } header: { Text("Human body") } footer: {
+                    Text("The adjustable body is made with Anny, copyright © 2025 NAVER Corp., under the Apache License 2.0, and changed for this app: the measurements are kept in a compact form, and joints, limits, regions, names and drawing forms are Vellum's own. The body mesh and its shapes come from MakeHuman and are in the public domain under CC0 1.0.")
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("Credits")

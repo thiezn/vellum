@@ -1,4 +1,5 @@
 import Foundation
+import Geometry
 import SceneCore
 
 /// How a drill felt. The learner decides, not the app.
@@ -66,14 +67,20 @@ public struct Progress: Sendable {
         return Suggestion(drill: Course.combined[day % Course.combined.count], reason: "You have done every drill. Put it all together.")
     }
 
-    /// One drill per topic for a day, the same all day long: what comes next in some topics, review in others.
+    /// Four drills for a day, the same all day long: two from the fundamentals and two from figure, portrait and hands.
+    /// What comes next in some topics, review in others.
     public func dailyMix(on date: Date, calendar: Calendar = .current) -> [(drill: Drill, seed: UInt64)] {
         let c = calendar.dateComponents([.year, .month, .day], from: date), start = calendar.startOfDay(for: date)
         let day = UInt64(c.year! * 10_000 + c.month! * 100 + c.day!)
         var rng = SeededRandom(seed: day)
         // Only what was done before today counts, so that finishing a drill does not change the mix.
         let before = Progress(last.values.filter { $0.date < start })
-        return Course.topics.enumerated().compactMap { i, t in
+        // A topic whose first lessons still need others has nothing to offer yet. The fundamentals take its place.
+        func isOpen(_ t: Topic) -> Bool { before.next(in: t) != nil || t.concepts.flatMap(\.drills).contains(where: before.isDone) }
+        let people = Course.topics.filter { ["figure", "portrait", "hands"].contains($0.id) }.shuffled(using: &rng).filter(isOpen).prefix(2)
+        let basics = Course.topics.filter { !["figure", "portrait", "hands"].contains($0.id) }.shuffled(using: &rng).filter(isOpen)
+        let today = Set((people + basics.prefix(4 - people.count)).map(\.id))
+        return Course.topics.filter { today.contains($0.id) }.enumerated().compactMap { i, t in
             let review = t.concepts.flatMap(\.drills).filter(before.isDone), fresh = before.next(in: t)
             let wantsReview = rng.chance(0.4), seed = rng.next() >> 40
             let pick = wantsReview && !review.isEmpty ? rng.pick(review) : fresh ?? (review.isEmpty ? nil : rng.pick(review))

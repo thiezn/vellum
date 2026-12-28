@@ -1,4 +1,6 @@
+import Figure
 import Foundation
+import Geometry
 import SceneCore
 import StageEngine
 import simd
@@ -202,6 +204,8 @@ private struct Draft {
         case .room: room()
         case .street: street()
         case .stairs: stairs()
+        case .figures(let c): figures(c)
+        case .ages(let ids): ages(ids)
         }
         s.forms = forms
         switch drill.setup {
@@ -383,6 +387,95 @@ private struct Draft {
                 z -= depth + (drill.level > 2 ? rng.value(0...1.2) : 0)
             }
             add("Pavement", .box(size: V3(1.3, 0.15, 30)), V3(side * 3.95, 0.075, -13))
+        }
+    }
+
+    // MARK: People
+
+    /// Small differences, so that no two variations of a preset are the same. The joints keep to their limits.
+    private mutating func varied(_ pose: Pose, _ part: Cast.Part) -> Pose {
+        var p = pose
+        func nudge(_ j: Joint.Part, _ side: Side?, _ by: Double) {
+            var a = p[j, side]
+            a.bend += rng.value(-by...by)
+            a.spread += rng.value(-by...by) * 0.6
+            a.twist += rng.value(-by...by) * 0.6
+            p[j, side] = a
+        }
+        switch part {
+        case .body:
+            for j in [Joint.Part.lumbar, .chest, .neck, .head] { nudge(j, nil, 5) }
+            for s in Side.allCases { nudge(.shoulder, s, 7); nudge(.elbow, s, 8) }
+        case .hand:
+            for j in [Joint.Part.wrist, .index1, .middle1, .ring1, .little1] { nudge(j, .right, 3) }
+        case .head:
+            for j in [Joint.Part.neck, .head] { nudge(j, nil, 4) }
+        }
+        return p
+    }
+
+    private mutating func figures(_ c: Cast) {
+        let n = rng.integer(l.forms), presets = c.part == .body ? PosePreset.bodies : c.part == .hand ? PosePreset.hands : PosePreset.heads
+        let bodies = apart(c.bodies.shuffled(using: &rng).compactMap { id in BodyPreset.all.first { $0.id == id } }), poses = c.poses.shuffled(using: &rng).compactMap { id in presets.first { $0.id == id } }
+        let turn = rng.value(l.turn) * (rng.chance(0.5) ? 1 : -1)
+        let isMirrored = rng.chance(0.5)
+        var edge = 0.0
+        for i in 0..<n {
+            let body = bodies[c.row == .bodies ? i % bodies.count : 0], preset = poses[c.row == .poses ? i % poses.count : 0]
+            // Bodies are compared in exactly the same pose.
+            var pose = n > 1 ? preset.pose : varied(preset.pose, c.part)
+            if isMirrored { pose = pose.mirrored }
+            var f = FormSpec(id: forms.count + 1, name: n > 1 ? (c.row == .bodies ? body.name : preset.name) : c.part == .body ? "Figure" : c.part == .hand ? "Hand" : "Head", shape: .box(size: V3(1, 1, 1)), transform: Transform(rotation: Transform.yaw(turn)), material: l.materials[0])
+            switch c.part {
+            case .body:
+                let s = Poser(body.shape).settled(pose, on: isMirrored ? preset.contacts.map(\.mirrored) : preset.contacts)
+                f.shape = .figure(FigureSpec(shape: body.shape, pose: s.pose))
+                f.transform.position.y = s.pelvis.y
+            case .hand: f.shape = .figure(FigureSpec(shape: body.shape, pose: pose, part: .hand(isMirrored ? .left : .right)))
+            case .head: f.shape = .figure(FigureSpec(shape: body.shape, pose: pose, part: .bust))
+            }
+            if c.part != .body {
+                if case .figure(let s) = f.shape, case .hand(let side) = s.part {
+                    // Turned from the palm: at zero degrees it faces the viewer.
+                    let palm = ResolvedFigure(s).segment("wrist.\(side.rawValue)").axes.act(.xAxis) * -side.sign
+                    f.transform.quaternion = f.transform.quaternion * Transform.yaw(-atan2(palm.x, palm.z).degrees)
+                }
+                f.transform.quaternion = simd_quatd(angle: rng.value(l.tilt).radians * (rng.chance(0.5) ? 1 : -1), axis: .zAxis) * f.transform.quaternion
+                f.restOnGround()
+            }
+            // Side by side with a little air.
+            let x = f.localMesh(detail: 24).transformed(by: f.transform).positions.map { Double($0.x) }, lo = x.min() ?? 0, hi = x.max() ?? 0
+            if i > 0 { f.transform.position.x += edge - lo + (hi - lo) * 0.12 + 0.02 }
+            edge = f.transform.position.x + hi
+            forms.append(f)
+            if c.part == .body, let seat = preset.seat {
+                let at = f.transform.position * V3(1, 0, 1) + f.transform.quaternion.act(V3(0, 0, -0.1))
+                forms.append(FormSpec(id: forms.count + 1, name: "Seat", shape: .box(size: V3(0.46, seat, 0.42)), transform: Transform(position: at + V3(0, seat / 2, 0), rotation: f.transform.quaternion)))
+            }
+        }
+    }
+
+    /// Bodies next to each other should differ clearly: after the first, always the one that is furthest from those before.
+    private func apart(_ bodies: [BodyPreset]) -> [BodyPreset] {
+        guard var out = bodies.first.map({ [$0] }) else { return [] }
+        func gap(_ a: BodyShape, _ b: BodyShape) -> Double { abs(a.sex - b.sex) * 0.6 + abs(a.build - b.build) + abs(a.height - b.height) + abs(a.muscle - b.muscle) * 0.5 + abs(a.age - b.age) * 0.4 }
+        var rest = Array(bodies.dropFirst())
+        while !rest.isEmpty {
+            // Leave the very last ones out of the choice, so that the pairs vary.
+            let i = rest.indices.prefix(max(3, rest.count - 2)).max { a, b in out.map { gap($0.shape, rest[a].shape) }.min()! < out.map { gap($0.shape, rest[b].shape) }.min()! }!
+            out.append(rest.remove(at: i))
+        }
+        return out
+    }
+
+    private mutating func ages(_ ids: [String]) {
+        let picked = ids.shuffled(using: &rng).prefix(rng.integer(l.forms)).map(Mannequin.age).sorted { $0.height < $1.height }, turn = Transform.yaw(rng.value(l.turn) * (rng.chance(0.5) ? 1 : -1))
+        var x = 0.0
+        for m in rng.chance(0.5) ? picked : picked.reversed() {
+            let half = m.shoulders * m.head / 2 + 0.3 * m.head
+            x += forms.isEmpty ? 0 : half
+            add(m.name, .mannequin(m), V3(x, 0, 0), turn, material: l.materials[0])
+            x += half + 0.12
         }
     }
 

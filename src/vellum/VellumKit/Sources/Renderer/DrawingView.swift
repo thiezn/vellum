@@ -1,4 +1,5 @@
 import MetalKit
+import Geometry
 import SceneCore
 import StageEngine
 import SwiftUI

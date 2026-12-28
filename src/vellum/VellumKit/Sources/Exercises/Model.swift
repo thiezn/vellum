@@ -1,4 +1,5 @@
 import Foundation
+import Geometry
 import SceneCore
 import StageEngine
 
@@ -70,6 +71,26 @@ public enum Setup: Codable, Hashable, Sendable {
     case room
     case street
     case stairs
+    /// People, hands or heads.
+    case figures(Cast)
+    /// Dolls with the proportions of these ages.
+    case ages([String])
+}
+
+/// Who is in a figure drill. The limits decide how many, how far they turn, and the light.
+public struct Cast: Codable, Hashable, Sendable {
+    public enum Row: String, Codable, Sendable {
+        /// Different bodies in one pose, or one body in different poses.
+        case bodies, poses
+    }
+    public var part: Part
+    public enum Part: String, Codable, Sendable { case body, hand, head }
+    /// Ids of pose presets.
+    public var poses: [String]
+    /// Ids of body presets.
+    public var bodies: [String]
+    /// What differs when there is more than one figure.
+    public var row: Row = .bodies
 }
 
 public enum Solid: String, Codable, Hashable, Sendable, CaseIterable {

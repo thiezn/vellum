@@ -1,5 +1,7 @@
+import Figure
 import Foundation
 import Observation
+import Geometry
 import SceneCore
 import StageEngine
 import simd
@@ -12,14 +14,19 @@ import simd
         public var title: String { switch self { case .shaded: "Rendered"; case .both: "Both"; case .lines: "Drawn" } }
     }
     public enum Tool: String, CaseIterable, Identifiable {
-        case move, turn, size
+        case move, turn, size, pose
         public var id: Self { self }
         public var title: String { rawValue.capitalized }
-        public var symbol: String { switch self { case .move: "arrow.up.and.down.and.arrow.left.and.right"; case .turn: "rotate.3d"; case .size: "arrow.up.left.and.arrow.down.right" } }
+        public var symbol: String { switch self { case .move: "arrow.up.and.down.and.arrow.left.and.right"; case .turn: "rotate.3d"; case .size: "arrow.up.left.and.arrow.down.right"; case .pose: "figure.arms.open" } }
+        /// What makes sense for a kind of form. A body changes its size with the body controls, not by stretching.
+        public static func fitting(_ shape: FormShape?) -> [Tool] {
+            guard case .figure(let f) = shape else { return [.move, .turn, .size] }
+            return f.part == .body ? [.pose, .move, .turn] : [.turn, .move]
+        }
     }
 
     public private(set) var spec: SceneSpec
-    public var selection: Int? { didSet { if selection != oldValue { refreshStudy() } } }
+    public var selection: Int? { didSet { if selection != oldValue { fitTool(); refreshStudy() } } }
     /// The light that the light panel changes.
     public var selectedLight: Int?
     public var tool = Tool.move
@@ -28,6 +35,11 @@ import simd
     /// Build values with hatching in the drawing.
     public var drawsTone = true { didSet { refreshStudy() } }
     public var showsHorizon = true
+    /// The centre of mass over what carries the figure.
+    public var showsBalance = true
+    /// The part of a figure that was tapped last, and where.
+    public private(set) var inspected: (answer: FigureProbe.Answer, place: V2)?
+    public func inspect(at plate: V2?) { inspected = plate.flatMap { p in FigureProbe(spec).answer(at: p).map { ($0, p) } } }
     public var showsConvergence = true
     public var showsHiddenEdges = false { didSet { refreshStudy() } }
     public var showsCrossContours = false { didSet { refreshStudy() } }
@@ -50,6 +62,7 @@ import simd
     public var showsDiagonals = false
     /// Where the picture's crop rests when no panel pushes it aside.
     private let restingOffset: V2
+    private let restingScale: Double
 
     private var undoStack: [SceneSpec] = []
     private var redoStack: [SceneSpec] = []
@@ -59,8 +72,15 @@ import simd
     public init(_ spec: SceneSpec, selection: Int? = nil) {
         self.spec = spec
         restingOffset = spec.camera.frame.offset
+        restingScale = spec.camera.frame.scale
         self.selection = selection ?? spec.forms.first?.id
         selectedLight = (spec.lights.first(where: \.isOn) ?? spec.lights.first)?.id
+        fitTool()
+    }
+
+    private func fitTool() {
+        let fitting = Tool.fitting(selectedForm?.shape)
+        if !fitting.contains(tool) || selectedForm?.shape.isFigure == true { tool = fitting[0] }
     }
 
     public var selectedForm: FormSpec? { selection.flatMap { spec[form: $0] } }
@@ -82,21 +102,44 @@ import simd
     public func edit(_ change: (inout SceneSpec) -> Void) {
         let isSingle = gestureStart == nil
         if isSingle { beginEditing() }
+        inspected = nil
         change(&spec)
         if isSingle { endEditing() } else { refreshStudy() }
     }
 
     /// The picture's shape follows the window, and its middle the part of the window that no control covers.
     /// The shift slides the crop and leaves the perspective alone. Not an edit, so it cannot be undone.
-    public func setView(aspect: Double, shift: V2 = .zero) {
-        let offset = restingOffset + shift
-        guard aspect.isFinite, aspect > 0.1, abs(aspect - spec.camera.frame.aspect) > 1e-4 || distance(offset, spec.camera.frame.offset) > 1e-4 else { return }
+    public func setView(aspect: Double, shift: V2 = .zero, zoom: Double = 1) {
+        let offset = restingOffset + shift, scale = restingScale * zoom
+        guard aspect.isFinite, aspect > 0.1, abs(aspect - spec.camera.frame.aspect) > 1e-4 || distance(offset, spec.camera.frame.offset) > 1e-4 || abs(scale - spec.camera.frame.scale) > 1e-4 else { return }
         // The viewfinder keeps to its subject while the picture slides.
         viewfinder?.centre -= (offset - spec.camera.frame.offset) / spec.camera.frame.scale
         spec.camera.frame.aspect = aspect
         spec.camera.frame.offset = offset
+        spec.camera.frame.scale = scale
         viewfinder = viewfinder?.inside(aspect)
         refreshStudy()
+    }
+
+    /// How much wider the crop is now than at rest.
+    public var zoom: Double { spec.camera.frame.scale / restingScale }
+
+    /// The shift and zoom that bring a whole figure into the part of the canvas that no control covers, given by its
+    /// corners on the plate. A figure is posed by its hands and feet, so all of it must be in sight.
+    public func fitting(from lo: V2, to hi: V2, shift: V2) -> (shift: V2, zoom: Double) {
+        guard spec.forms.contains(where: { $0.shape.isFigure }) else { return (reachable(shift), 1) }
+        var camera = spec.camera
+        camera.frame.offset = .zero
+        camera.frame.scale = 1
+        let p = Projector(camera), middle = V2(p.aspect, 1) / 2, box = spec.forms.flatMap(Self.corners).compactMap { p.project($0) }.map { $0 - middle }
+        guard let first = box.first, hi.x - lo.x > 0.05, hi.y - lo.y > 0.05 else { return (shift, 1) }
+        let a = box.reduce(first) { simd_min($0, $1) }, b = box.reduce(first) { simd_max($0, $1) }
+        let scale = max(restingScale, ((b - a) / ((hi - lo) * 0.92)).max()).clamped(restingScale, restingScale * 4)
+        func place(_ i: Int) -> Double {
+            let most = a[i] - (lo[i] - middle[i]) * scale, least = b[i] - (hi[i] - middle[i]) * scale
+            return least > most ? (least + most) / 2 : (restingOffset[i] + shift[i]).clamped(least, most)
+        }
+        return (V2(place(0), place(1)) - restingOffset, scale / restingScale)
     }
 
     /// How far the picture is pushed aside now.
@@ -132,6 +175,7 @@ import simd
             return s
         }
         s.camera.frame.offset = restingOffset
+        s.camera.frame.scale = restingScale
         let p = Projector(s.camera), places = s.forms.compactMap { p.project($0.transform.position) }
         if !places.isEmpty { s.camera = s.camera.trimmedToPaper(around: places.reduce(.zero, +) / Double(places.count)) }
         return s
@@ -202,7 +246,8 @@ import simd
     }
 
     private static func corners(_ f: FormSpec) -> [V3] {
-        [-0.5, 0.5].flatMap { x in [-0.5, 0.5].flatMap { y in [-0.5, 0.5].map { z in f.transform.point(V3(x, y, z) * f.shape.size) } } }
+        let (lo, hi) = f.shape.bounds
+        return [0.0, 1].flatMap { x in [0.0, 1].flatMap { y in [0.0, 1].map { z in f.transform.point(lo + (hi - lo) * V3(x, y, z)) } } }
     }
 
     public func frameAll() {

@@ -1,4 +1,6 @@
 import Exercises
+import Figure
+import Geometry
 import SceneCore
 
 /// Scenes to begin from in the perspective lab.
@@ -24,6 +26,12 @@ struct LabStarter: Identifiable, Hashable {
         return s
     }
 
+    private static func body(_ id: String) -> BodyShape { BodyPreset.all.first { $0.id == id }?.shape ?? BodyShape() }
+    private static func figure(_ who: String, _ pose: String) -> SceneSpec {
+        let shape = body(who), preset = PosePreset.bodies.first { $0.id == pose } ?? PosePreset.bodies[0], s = preset.stance(shape)
+        return .study(FigureSpec(shape: shape, pose: s.pose), pelvis: s.pelvis, yaw: 25, seat: preset.seat)
+    }
+
     static let all: [LabStarter] = [
         LabStarter(id: "one", title: "Square on", idea: "A box with one vanishing point. Only depth converges.", scene: make(
             CameraSpec(position: V3(0.9, 1.35, 3.6), target: V3(0, 0.35, 0), focalLength: 45, picturePlane: .frontal), [box(1, V3(0.9, 0.7, 0.8), 0, 0)])),
@@ -35,5 +43,8 @@ struct LabStarter: Identifiable, Hashable {
             CameraSpec(position: V3(0, 1.5, 4.4), target: V3(0, 0.25, 0), focalLength: 40, picturePlane: .vertical),
             [box(1, V3(0.55, 0.5, 0.55), -1.15, 0.1, yaw: 12), box(2, V3(0.55, 0.5, 0.55), 0, -0.2, yaw: 40), box(3, V3(0.55, 0.5, 0.55), 1.15, 0.1, yaw: 66)])),
         LabStarter(id: "solids", title: "Four solids", idea: "Box, sphere, cylinder and cone share one eye level.", scene: .basicForms),
+        LabStarter(id: "figure", title: "Pose a figure", idea: "Pull on hands, feet, hips and head. The joints only go as far as real ones.", scene: figure("woman", "contrapposto"), overlays: []),
+        LabStarter(id: "hand", title: "Hand", idea: "Bend every finger and turn the hand to any side.", scene: .study(FigureSpec(shape: body("man"), pose: PosePreset.hands[0].pose, part: .hand(.right)), name: "Hand", yaw: 110), overlays: []),
+        LabStarter(id: "head", title: "Head", idea: "Tilt and turn a head and see the planes change.", scene: .study(FigureSpec(shape: body("man"), pose: PosePreset.heads[0].pose, part: .bust), name: "Head", yaw: 32), overlays: []),
     ]
 }

@@ -1,6 +1,7 @@
 import Exercises
 import Interaction
 import Renderer
+import Geometry
 import SceneCore
 import StageEngine
 import SwiftUI

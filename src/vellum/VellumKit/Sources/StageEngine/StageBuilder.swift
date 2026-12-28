@@ -1,4 +1,6 @@
+import Figure
 import Foundation
+import Geometry
 import SceneCore
 import simd
 
@@ -60,6 +62,21 @@ public enum StageKind: String, Codable, Hashable, Sendable, CaseIterable {
     case formats
     /// Everything from halftone to the darkest accent.
     case fullValue
+    /// A figure's line of action, tilts and head units.
+    case gesture
+    /// A ladder of head lengths beside every figure, with the middle of the body.
+    case proportions
+    /// Head, ribcage and pelvis.
+    case bigMasses
+    /// Limbs as cylinders and boxes.
+    case limbs
+    /// All forms joined into one simple body.
+    case connection
+    /// Landmarks and the muscles that this pose shows.
+    case anatomy
+
+    /// The steps of a figure, a hand or a head, in order.
+    public static let figure: [StageKind] = [.gesture, .bigMasses, .limbs, .connection, .contour, .anatomy, .shadowShapes, .fullValue]
 
     /// Whether the step's lines stay on the sheet under the next ones. Studies made beside the drawing do not.
     public var staysOnSheet: Bool {
@@ -79,6 +96,7 @@ public struct StageBuilder: Sendable {
     let scale: Double
     /// The basic forms of each object: a prop is made of several, everything else is its own.
     let parts: [(owner: FormSpec, forms: [FormSpec])]
+    let subjects: [Subject]
 
     public init(_ spec: SceneSpec, quality: LightField.Quality = .fine) {
         self.spec = spec
@@ -86,6 +104,7 @@ public struct StageBuilder: Sendable {
         drawing = LineDrawing(scene)
         field = LightField(scene, quality)
         scale = FrameSpec.markScale(aspect: spec.camera.frame.aspect)
+        subjects = Self.subjects(spec, scene.projector)
         parts = spec.forms.map { f in (f, f.parts) }
     }
 
@@ -98,7 +117,13 @@ public struct StageBuilder: Sendable {
         case .forms: Stage(id: kind.rawValue, title: "Basic forms", note: "Draw through each form as if it were glass. The hidden side tells you whether the visible side is right.", strokes: basicForms(), callouts: partNames())
         case .construction: Stage(id: kind.rawValue, title: "Construction", note: "Add centre lines and slices that wrap around each form. They show which way it turns and tilts.", strokes: construction())
         case .division: Stage(id: kind.rawValue, title: "Divide", note: "The diagonals of a face cross at its true middle, also in perspective. An upright through that point halves the face; repeat for quarters.", strokes: division())
-        case .contour: contour()
+        case .contour: subjects.isEmpty ? contour() : figureContour()
+        case .gesture: gesture()
+        case .proportions: proportions()
+        case .bigMasses: bigMasses()
+        case .limbs: limbs()
+        case .connection: connection()
+        case .anatomy: anatomy()
         case .negativeSpace: Stage(id: kind.rawValue, title: "Negative shapes", note: "Draw the empty shapes between the objects. They have no name, so you see them as they are.", strokes: negativeSpace())
         case .shadowPlot: shadowPlot()
         case .shadowShapes: Stage(id: kind.rawValue, title: "Shadow shapes", note: "Outline the shadows as flat shapes and fill them with one even tone. Form shadow and cast shadow join into one big shape.", strokes: drawing.shadowEdges() + Hatcher(scene, field, axis: axes).flatShadow())
@@ -372,11 +397,28 @@ public struct StageBuilder: Sendable {
     var axes: @Sendable (Int, F3) -> F3 {
         let byForm: [[(centre: F3, axis: F3, size: Float)]] = scene.forms.map { r in
             guard let f = r.spec else { return [] }
+            if case .figure(let s) = f.shape {
+                return s.solids().filter { !["breast", "buttock", "yoke"].contains($0.mass.split(separator: ".")[0]) }.flatMap { m -> [(centre: F3, axis: F3, size: Float)] in
+                    let a = m.rings[0].centre, b = m.rings[m.rings.count - 1].centre, axis = f.transform.direction(m.kind == .ball ? cross(m.rings[0].v, m.rings[0].u) : b - a)
+                    let size = Float(m.rings.map { length($0.u) }.max() ?? 0.05)
+                    guard length(axis) > 1e-9 else { return [] }
+                    // Several points along a long form, so that nearness follows its whole length.
+                    return (0...4).map { k in (f.transform.point(a + (b - a) * Double(k) / 4).float, normalize(axis).float, size) }
+                }
+            }
             return f.parts.map { ($0.transform.position.float, $0.transform.axes[1].float, Float(($0.shape.size * $0.transform.scale).max() / 2)) }
         }
+        let isFigure = scene.forms.map { if case .figure = $0.spec?.shape { true } else { false } }
         return { i, p in
             guard let best = byForm[i].min(by: { distance($0.centre, p) / $0.size < distance($1.centre, p) / $1.size }) else { return F3(0, 1, 0) }
-            return best.axis
+            guard isFigure[i] else { return best.axis }
+            // On a body one form runs into the next, so the direction turns gradually.
+            var sum = F3.zero
+            for q in byForm[i] {
+                let d = max(distance(q.centre, p) / q.size, 0.2), w = 1 / (d * d * d * d * d * d)
+                sum += (dot(q.axis, best.axis) < 0 ? -q.axis : q.axis) * w
+            }
+            return length(sum) > 1e-6 ? normalize(sum) : best.axis
         }
     }
 }

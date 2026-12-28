@@ -2,6 +2,7 @@ import Exercises
 import Interaction
 import Journal
 import Renderer
+import Geometry
 import SceneCore
 import StageEngine
 import SwiftData
@@ -25,6 +26,7 @@ struct DrillView: View {
         if d.object(forKey: "stage") != nil { m.place = d.double(forKey: "stage") }
         if d.bool(forKey: "set") { m.startSet() }
         if d.bool(forKey: "finish") { m.finish() }
+        if d.object(forKey: "tapX") != nil { m.inspect(at: V2(d.double(forKey: "tapX"), d.double(forKey: "tapY"))) }
         #endif
         _model = State(initialValue: m)
     }
@@ -83,7 +85,7 @@ struct DrillView: View {
                         .accessibilityElement()
                         .accessibilityLabel(model.mode == .check ? "The drawing over the subject" : "Step \(model.index + 1), \(current?.title ?? "")")
                 }
-                if showsNames, model.mode == .steps, let s = current, model.fraction > 0.9, !s.callouts.isEmpty {
+                if showsNames, model.inspected == nil, model.mode == .steps, let s = current, model.fraction > 0.9, !s.callouts.isEmpty {
                     CalloutLabels(callouts: s.callouts, frame: frame, free: frame.rect)
                 }
                 if (model.mode == .subject && model.shaded == nil) || (model.mode != .subject && model.stages.isEmpty) {
@@ -91,6 +93,17 @@ struct DrillView: View {
                 }
             }
             .frame(width: height * aspect, height: height)
+            .contentShape(.rect)
+            .gesture(SpatialTapGesture().onEnded { v in model.inspect(at: frame.plate(v.location)) }, isEnabled: model.hasFigure)
+            .overlay(alignment: .topLeading) {
+                if let i = model.inspected {
+                    let p = frame.view(i.place)
+                    Circle().stroke(.white, lineWidth: 3).stroke(Theme.sanguine, lineWidth: 1.8).frame(width: 14, height: 14).offset(x: p.x - 7, y: p.y - 7).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: (model.inspected?.place.y ?? 0) > 0.5 ? .top : .bottom) {
+                if let a = model.inspected?.answer { PartCard(title: a.title, path: a.path, note: a.note) { model.inspect(at: nil) }.padding(10) }
+            }
             .clipShape(.rect(cornerRadius: 4))
             .environment(\.colorScheme, .light)
             .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
@@ -199,6 +212,7 @@ struct DrillView: View {
                 Text(Course.concept(drill.conceptID).map { "\($0.title), level \(drill.level)" } ?? "Combined exercise").font(.caption).foregroundStyle(.secondary)
             }
             Text(drill.task).fixedSize(horizontal: false, vertical: true)
+            if model.hasFigure { Label("Tap a part of the figure for its name.", systemImage: "hand.tap").font(.footnote).foregroundStyle(.secondary) }
             if model.mode == .check {
                 Text("Hold your drawing beside the screen. Compare the envelope first, then angles, then the smaller parts. Look for one thing that works and one thing to change in the next drawing.")
                     .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

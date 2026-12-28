@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreText
 import Foundation
+import Geometry
 import SceneCore
 import simd
 

@@ -22,10 +22,11 @@ A new session can resume from this file plus `PROGRESS.md`. The full brief is su
 ## Modules (`VellumKit`)
 | Module | Owns | Depends on |
 |---|---|---|
-| `SceneCore` | `SceneSpec`, camera and projection, vanishing points, procedural forms, meshes, BVH, CPU light solver, colour, seeded RNG | none |
+| `Geometry` | Vectors, transforms, meshes, topology | none |
+| `SceneCore` | `SceneSpec`, camera and projection, vanishing points, procedural forms, meshes, BVH, CPU light solver, colour, seeded RNG | Geometry, Figure |
 | `StageEngine` | `Stroke`, `Plate`, contour extraction, visibility, hatching, staged construction, vector drawing in Core Graphics | SceneCore |
 | `Renderer` | Metal path tracer, overlays, stroke renderer (media + paper) | SceneCore, StageEngine |
-| `Figure` | Body data, blendshapes, skinning, IK, joint limits, annotation, figure stages | SceneCore, StageEngine |
+| `Figure` | Body data, blendshapes, skinning, IK, joint limits, balance, annotation, construction forms (the stages are in `StageEngine`) | Geometry |
 | `Exercises` | Curriculum data, drill generator, practice sets | SceneCore, StageEngine, Figure |
 | `Journal` | SwiftData models, page capture, time-lapse | SceneCore |
 | `Analysis` | Alignment to the reference plate and measurements | SceneCore, StageEngine |

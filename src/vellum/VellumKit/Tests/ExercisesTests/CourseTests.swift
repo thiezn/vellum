@@ -1,5 +1,6 @@
 import Exercises
 import Foundation
+import Geometry
 import SceneCore
 import StageEngine
 import Testing
@@ -7,7 +8,7 @@ import simd
 
 struct CourseTests {
     @Test func everyTopicIsComplete() {
-        #expect(Course.topics.count == 4)
+        #expect(Course.topics.count == 7)
         for t in Course.topics {
             #expect(t.concepts.count >= 6, "\(t.id)")
             for c in t.concepts {

@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import Renderer
+import Geometry
 import SceneCore
 import Testing
 import simd

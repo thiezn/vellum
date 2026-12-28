@@ -1,5 +1,6 @@
 import Exercises
 import Journal
+import Geometry
 import SceneCore
 import SwiftData
 import SwiftUI

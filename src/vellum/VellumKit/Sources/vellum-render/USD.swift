@@ -1,5 +1,6 @@
 import Foundation
 import ModelIO
+import Geometry
 import SceneCore
 import simd
 

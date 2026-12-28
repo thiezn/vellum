@@ -1,6 +1,7 @@
 import Exercises
 import Interaction
 import Journal
+import Geometry
 import SceneCore
 import StageEngine
 import SwiftData

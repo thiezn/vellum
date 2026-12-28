@@ -1,5 +1,8 @@
 import CoreGraphics
+import Observation
+import Figure
 import Foundation
+import Geometry
 import SceneCore
 import StageEngine
 import simd
@@ -35,8 +38,8 @@ public enum CanvasEvent: Sendable {
 }
 
 /// Turns pointer and touch input into changes of the camera or the selected form.
-public final class LabInteraction {
-    private enum Drag { case orbit, form(offset: V3, plane: Double), turn, uniformSize, handle(axis: Int, grabbed: Double), lamp(id: Int, depth: Double), finder(offset: V2), finderCorner(opposite: V2) }
+@Observable public final class LabInteraction {
+    private enum Drag { case orbit, form(offset: V3, plane: Double), turn, uniformSize, handle(axis: Int, grabbed: Double), lamp(id: Int, depth: Double), finder(offset: V2), finderCorner(opposite: V2), pose(PoseHandle, depth: Double, contacts: [Contact]) }
     private var drag: Drag?
     private let model: LabModel
     public var frame = PlateFrame(rect: .zero)
@@ -45,6 +48,9 @@ public final class LabInteraction {
     /// The selected form's handles can be picked up while they are shown.
     public var showsHandles = true
 
+    /// The part of the figure that is being dragged.
+    public var pulled: PoseHandle? { if case .pose(let h, _, _) = drag { h } else { nil } }
+
     /// The viewfinder can be moved while it is shown for editing.
     public var showsFinder = false
 
@@ -52,12 +58,13 @@ public final class LabInteraction {
 
     /// Handles at the ends of the selected form's axes, in plate coordinates.
     public static func handles(_ spec: SceneSpec, _ id: Int?, tool: LabModel.Tool) -> [(axis: Int, base: V2, tip: V2)] {
-        guard tool != .turn, let f = id.flatMap({ spec[form: $0] }) else { return [] }
-        let p = Projector(spec.camera)
+        // Heads and hands lie at an angle in their boxes, so arrows on them would point at nothing. They are dragged directly.
+        guard tool != .turn, tool != .pose, let f = id.flatMap({ spec[form: $0] }), !f.shape.isFigure else { return [] }
+        let p = Projector(spec.camera), (lo, hi) = f.shape.bounds, middle = f.transform.point((lo + hi) / 2)
         let reach = p.worldHeight(atDepth: max(p.depth(f.transform.position), 0.1)) * 0.075
         return (0..<3).compactMap { i in
             let d = direction(f, i, tool), half = f.shape.size[i] * f.transform.scale[i] / 2
-            guard let (a, b) = p.project(f.transform.position + d * half, f.transform.position + d * (half + reach)), distance(a, b) > 0.012 else { return nil }
+            guard let (a, b) = p.project(middle + d * half, middle + d * (half + reach)), distance(a, b) > 0.012 else { return nil }
             return (i, a, b)
         }
     }
@@ -95,8 +102,13 @@ public final class LabInteraction {
     public func handle(_ event: CanvasEvent) {
         switch event {
         case .tap(let p):
-            model.selection = ResolvedScene(model.spec, detail: 48).form(at: frame.plate(p))
-        case .dragBegan(let p): begin(frame.plate(p), touch: p)
+            let id = ResolvedScene(model.spec, detail: 48).form(at: frame.plate(p))
+            // A figure answers with the name of the part. Anything else is only selected.
+            model.inspect(at: id.flatMap { model.spec[form: $0] }?.shape.isFigure == true ? frame.plate(p) : nil)
+            model.selection = id
+        case .dragBegan(let p):
+            model.inspect(at: nil)
+            begin(frame.plate(p), touch: p)
         case .dragMoved(let p, let delta): move(frame.plate(p), delta: V2(delta.width, delta.height) / frame.rect.height)
         case .dragEnded:
             drag = nil
@@ -127,6 +139,17 @@ public final class LabInteraction {
             drag = .lamp(id: near.id, depth: Projector(model.spec.camera).depth(at))
             return
         }
+        if showsHandles, model.isPosing {
+            let c = Projector(model.spec.camera)
+            let near = model.poseHandles.compactMap { h in c.project(h.place).map { (h.handle, h.place, hypot(frame.view($0).x - touch.x, frame.view($0).y - touch.y)) } }.min { $0.2 < $1.2 }
+            if let near, near.2 < 30 {
+                drag = .pose(near.0, depth: c.depth(near.1), contacts: model.contacts)
+                return
+            }
+            // Beside the handles the camera moves, so that a figure can be looked at from all sides while it is posed.
+            drag = .orbit
+            return
+        }
         if showsHandles, let f = model.selectedForm {
             let near = Self.handles(model.spec, f.id, tool: model.tool).min { distance($0.tip, p) < distance($1.tip, p) }
             if let near, hypot(frame.view(near.tip).x - touch.x, frame.view(near.tip).y - touch.y) < 24,
@@ -140,6 +163,7 @@ public final class LabInteraction {
         switch model.tool {
         case .turn: drag = .turn
         case .size: drag = .uniformSize
+        case .pose: drag = .orbit
         case .move:
             // Slide on the level plane through the grabbed point; near eye level, use the form's own height instead.
             let r = Projector(model.spec.camera).ray(through: p)
@@ -180,16 +204,24 @@ public final class LabInteraction {
             model.edit { $0[light: id] = l }
             return
         }
+        if case .pose(let handle, let depth, let contacts) = drag {
+            // Across the picture at the depth of the joint.
+            let c = Projector(model.spec.camera), r = c.ray(through: p), k = dot(r.direction, c.forward)
+            guard k > 1e-3 else { return }
+            model.pull(handle, to: r.origin + r.direction * ((depth - c.depth(r.origin)) / k), contacts: contacts)
+            return
+        }
         guard let id = model.selection, var f = model.selectedForm else { return }
         switch drag {
-        case .orbit, .lamp, .finder, .finderCorner: return
+        case .pose, .orbit, .lamp, .finder, .finderCorner: return
         case .form(let offset, let plane):
             guard let g = ground(p, height: plane) else { return }
             f.transform.position = g + offset
         case .turn:
             let c = Projector(model.spec.camera)
-            let turn = simd_quatd(angle: delta.x * 4, axis: .yAxis) * simd_quatd(angle: delta.y * 4, axis: c.right)
-            f.transform.quaternion = turn * f.transform.quaternion
+            let about = simd_quatd(angle: delta.x * 4, axis: .yAxis)
+            // A standing body turns on the spot; it is tipped over by posing it.
+            f.transform.quaternion = (model.selectedFigure?.part == .body ? about : about * simd_quatd(angle: delta.y * 4, axis: c.right)) * f.transform.quaternion
         case .uniformSize:
             let k = exp((delta.x - delta.y) * 1.6)
             f.transform.scale = simd_clamp(f.transform.scale * k, V3(repeating: 0.1), V3(repeating: 8))
