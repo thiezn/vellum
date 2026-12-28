@@ -14,15 +14,15 @@ public enum PlateRenderer {
         for stroke in strokes where stroke.points.count > 1 {
             let tone = (stroke.role.tone * stroke.strength * opacity).clamped(0, 1)
             context.setFillColor(ink.copy(alpha: tone) ?? ink)
-            context.addPath(outline(stroke, scale: s, origin: rect.origin))
+            context.addPath(outline(stroke, scale: s, origin: rect.origin, markScale: FrameSpec.markScale(aspect: rect.width / rect.height)))
             context.fillPath()
         }
     }
 
     /// The mark as a filled shape whose width follows the pressure.
-    public static func outline(_ stroke: Stroke, scale: Double, origin: CGPoint = .zero) -> CGPath {
+    public static func outline(_ stroke: Stroke, scale: Double, origin: CGPoint = .zero, markScale: Double = 1) -> CGPath {
         let p = stroke.points.map { $0.position * scale + V2(origin.x, origin.y) }
-        let half = stroke.points.map { max(stroke.role.width * stroke.weight * $0.pressure * scale / 2, 0.15) }
+        let half = stroke.points.map { max(stroke.role.width * stroke.weight * $0.pressure * markScale * scale / 2, 0.15) }
         var left: [CGPoint] = [], right: [CGPoint] = []
         for i in p.indices {
             let before = p[max(i - 1, 0)], after = p[min(i + 1, p.count - 1)]

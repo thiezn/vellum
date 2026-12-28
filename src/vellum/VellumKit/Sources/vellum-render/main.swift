@@ -66,6 +66,31 @@ case "shade":
             }
         }
     }
+case "tone":
+    var coloured = SceneSpec.basicForms
+    coloured.forms[0].material = .terracotta
+    coloured.forms[2].material = .cobalt
+    coloured.lights = [LightSpec(id: 1, name: "Sun", kind: .sun(time: SunTime(hour: 16), angularDiameter: 0.53, lux: 1), kelvin: 5000)]
+    coloured.setSun(SunTime(hour: 16), id: 1)
+    for (name, spec) in [("lamp", SceneSpec.basicForms), ("sun", coloured)] {
+        let scene = ResolvedScene(spec), aspect = spec.camera.frame.aspect
+        let field = time("field") { LightField(scene) }
+        let hatcher = Hatcher(scene, field)
+        let hatch = time("hatch") { hatcher.strokes() }
+        let drawing = LineDrawing(scene)
+        let shadows = time("shadow edges") { drawing.shadowEdges() }
+        let lines = drawing.extractor.outlines()
+        save(PlateRenderer.image(hatcher.flatShadow() + shadows + drawing.visible(lines), aspect: aspect, height: 900), "tone-\(name)-shapes")
+        save(PlateRenderer.image(hatch + drawing.visible(lines), aspect: aspect, height: 900), "tone-\(name)-full")
+        for f in spec.forms { print(f.name, LightAnalysis(scene, field, formID: f.id).marks.map { "\($0.zone.rawValue) (\(Int($0.anchor.x * 900)), \(Int($0.anchor.y * 900)))" }) }
+        let edges = EdgeAnalysis(field, lines: lines.filter(\.isVisible).map(\.points) + shadows.map { $0.points.map(\.position) })
+        print(Dictionary(grouping: edges.runs, by: \.quality).mapValues { $0.reduce(0) { $0 + $1.points.pathLength } })
+        print(hatch.count, "hatch lines")
+        let media = try MediaRenderer()
+        for m in Medium.all {
+            save(try await media.image([DrawingLayer(hatch + drawing.visible(lines))], medium: m, aspect: aspect, height: 900), "media-\(name)-\(m.id)")
+        }
+    }
 default:
-    print("usage: vellum-render lines|shade <folder>")
+    print("usage: vellum-render lines|shade|tone <folder>")
 }

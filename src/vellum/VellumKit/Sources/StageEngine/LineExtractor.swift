@@ -4,7 +4,7 @@ import simd
 
 /// A run of a line in the picture, cut where it passes behind something.
 public struct TracedLine: Sendable {
-    public enum Kind: Sendable { case contour, crease, slice, intersection }
+    public enum Kind: Sendable { case contour, crease, slice, intersection, terminator, castShadow }
     public var kind: Kind
     public var formID: Int
     public var isVisible: Bool
@@ -49,10 +49,67 @@ public struct LineExtractor: Sendable {
         scene.forms.indices.flatMap { i in topologies[i].map { contours(i, $0) + creases(i, $0) } ?? [] }
     }
 
+    /// The edges of the shadows, plotted as by hand: the outline of each form as the light sees it, carried along the
+    /// light rays to the surface behind. Exact for the middle of the lamp or sun.
+    public func shadowEdges(of light: ResolvedLight) -> [TracedLine] {
+        let toLight: (V3) -> V3 = { p in light.isSun ? light.place : normalize(light.place - p) }
+        func isLit(_ p: V3, _ n: V3) -> Bool {
+            let start = p + n * 0.0015
+            return !scene.bvh.isBlocked(origin: start.float, direction: toLight(start).float, maxDistance: light.isSun ? 1000 : Float(max(distance(start, light.place) - light.radius, 0.001)))
+        }
+        var out: [TracedLine] = []
+        for i in scene.forms.indices {
+            guard let topology = topologies[i] else { continue }
+            let turns = contourCurves(i, toLight), corners = creaseCurves(i, topology, toLight).filter { $0.kind == .contour }.map(\.samples)
+            for (curve, isSmooth) in turns.map({ ($0, true) }) + corners.map({ ($0, false) }) {
+                // Fine enough steps that the plotted edge stays smooth on a distant surface.
+                var samples: [Sample] = []
+                for (a, b) in zip(curve, curve.dropFirst()) {
+                    let n = max(1, Int((distance(a.position, b.position) / 0.01).rounded(.up)))
+                    for k in (samples.isEmpty ? 0 : 1)...min(n, 400) {
+                        let t = Double(k) / Double(min(n, 400))
+                        samples.append(Sample(position: mix(a.position, b.position, t: t), normal: normalize(mix(a.normal, b.normal, t: t)), isFacing: true))
+                    }
+                }
+                var turn: [Sample] = [], cast: [Sample] = [], receiver = -1
+                func flushTurn() {
+                    if turn.count > 2 {
+                        let seen = turn.map { Sample(position: $0.position, normal: $0.normal, isFacing: dot($0.normal, eye.toEye(from: $0.position)) > 0) }
+                        out += trace(seen, kind: .terminator, form: i, smooth: true)
+                    }
+                    turn = []
+                }
+                func flushCast() {
+                    if cast.count > 2 { out += trace(cast, kind: .castShadow, form: receiver, smooth: false) }
+                    cast = []
+                }
+                for s in samples {
+                    guard isLit(s.position, s.normal) else { flushTurn(); flushCast(); continue }
+                    if isSmooth { turn.append(s) }
+                    let start = s.position + s.normal * 0.0015, away = -toLight(s.position)
+                    guard let hit = scene.bvh.closestHit(origin: start.float, direction: away.float, maxDistance: 60) else { flushCast(); continue }
+                    let form = Int(scene.formOfTriangle[hit.triangle]), q = start + away * Double(hit.distance)
+                    var n = scene.normal(at: hit).double
+                    if dot(n, away) > 0 { n = -n }
+                    if form != receiver || (cast.last.map { distance($0.position, q) > 0.12 || dot($0.normal, n) < 0.7 } ?? false) { flushCast() }
+                    receiver = form
+                    cast.append(Sample(position: q, normal: n, isFacing: dot(n, eye.toEye(from: q)) > 0))
+                }
+                flushTurn()
+                flushCast()
+            }
+        }
+        return out
+    }
+
     /// Where a smooth surface turns away from the eye: the zero crossing of normal · view, interpolated inside each triangle.
     private func contours(_ form: Int, _ topology: MeshTopology) -> [TracedLine] {
+        contourCurves(form, eye.toEye).flatMap { trace($0, kind: .contour, form: form, smooth: true) }
+    }
+
+    private func contourCurves(_ form: Int, _ toViewer: (V3) -> V3) -> [[Sample]] {
         let mesh = scene.forms[form].mesh
-        let facing = mesh.positions.indices.map { dot(mesh.normals[$0].double, eye.toEye(from: mesh.positions[$0].double)) }
+        let facing = mesh.positions.indices.map { dot(mesh.normals[$0].double, toViewer(mesh.positions[$0].double)) }
         // Name each crossing by the pair of mesh positions, so that neighbouring triangles agree exactly.
         var crossings: [Sample] = [], byPlace: [Place: Int] = [:], segments: [SIMD2<Int>] = []
         for t in 0..<mesh.triangleCount {
@@ -73,29 +130,31 @@ public struct LineExtractor: Sendable {
             }
             if ends.count == 2 && ends[0] != ends[1] { segments.append(SIMD2(ends[0], ends[1])) }
         }
-        return join(segments, count: crossings.count).flatMap { run in
-            trace(run.map { crossings[$0] }, kind: .contour, form: form, smooth: true)
-        }
+        return join(segments, count: crossings.count).map { run in run.map { crossings[$0] } }
     }
 
     private func creases(_ form: Int, _ topology: MeshTopology) -> [TracedLine] {
+        creaseCurves(form, topology, eye.toEye).flatMap { trace($0.samples, kind: $0.kind, form: form, smooth: false) }
+    }
+
+    private func creaseCurves(_ form: Int, _ topology: MeshTopology, _ toViewer: (V3) -> V3) -> [(kind: TracedLine.Kind, samples: [Sample])] {
         let mesh = scene.forms[form].mesh
         func faceNormal(_ t: Int) -> V3 {
             let a = mesh.positions[Int(mesh.indices[3 * t])], b = mesh.positions[Int(mesh.indices[3 * t + 1])], c = mesh.positions[Int(mesh.indices[3 * t + 2])]
             return normalize(cross(b - a, c - a)).double
         }
-        var out: [TracedLine] = []
+        var out: [(kind: TracedLine.Kind, samples: [Sample])] = []
         for (run, edges) in zip(topology.creases, topology.creaseEdges) {
             // Split a run where it changes between outline, inner edge and back edge.
             var current: [Sample] = [], currentKind: TracedLine.Kind?
             func flush() {
-                if let k = currentKind, current.count > 1 { out += trace(current, kind: k, form: form, smooth: false) }
+                if let k = currentKind, current.count > 1 { out.append((k, current)) }
                 current = []
             }
             for (i, e) in edges.enumerated() {
                 let edge = topology.edges[e]
                 let a = topology.points[run[i]].double, b = topology.points[run[i + 1]].double
-                let view = eye.toEye(from: (a + b) / 2)
+                let view = toViewer((a + b) / 2)
                 let left = faceNormal(edge.left), right = edge.right >= 0 ? faceNormal(edge.right) : left
                 let l = dot(left, view) > 0, r = edge.right >= 0 ? dot(right, view) > 0 : l
                 let kind: TracedLine.Kind = l != r || edge.right < 0 ? .contour : .crease

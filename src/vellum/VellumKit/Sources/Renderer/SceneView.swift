@@ -9,6 +9,7 @@ final class RenderDriver: NSObject, MTKViewDelegate {
     weak var view: MTKView?
     var selection: Int? { didSet { if selection != oldValue { wake() } } }
     var accent = SIMD3<Float>(0.9, 0.3, 0.1)
+    var values: ValueGroups? { didSet { if values != oldValue { wake() } } }
     var onError: ((any Error) -> Void)?
 
     private var pending: SceneSpec?
@@ -69,7 +70,7 @@ final class RenderDriver: NSObject, MTKViewDelegate {
             commands.commit()
             return
         }
-        renderer.encodeDisplay(into: e, selection: selection, accent: accent, lineWidth: Double(view.drawableSize.height) / 400)
+        renderer.encodeDisplay(into: e, selection: selection, accent: accent, lineWidth: Double(view.drawableSize.height) / 400, values: values)
         e.endEncoding()
         commands.present(drawable)
         if pass != nil {
@@ -98,12 +99,14 @@ public struct SceneView {
     let spec: SceneSpec
     var selection: Int?
     var accent: Color
+    var values: ValueGroups?
     var onError: (any Error) -> Void
 
-    public init(_ spec: SceneSpec, selection: Int? = nil, accent: Color = .accentColor, onError: @escaping (any Error) -> Void = { _ in }) {
+    public init(_ spec: SceneSpec, selection: Int? = nil, accent: Color = .accentColor, values: ValueGroups? = nil, onError: @escaping (any Error) -> Void = { _ in }) {
         self.spec = spec
         self.selection = selection
         self.accent = accent
+        self.values = values
         self.onError = onError
     }
 
@@ -137,6 +140,7 @@ public struct SceneView {
         context.driver?.accent = SIMD3(c.linearRed, c.linearGreen, c.linearBlue)
         context.driver?.show(spec)
         context.driver?.selection = selection
+        context.driver?.values = values
     }
 }
 

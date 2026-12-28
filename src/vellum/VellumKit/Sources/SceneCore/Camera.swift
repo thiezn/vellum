@@ -60,6 +60,28 @@ public struct FrameSpec: Codable, Hashable, Sendable {
         self.offset = offset
         self.scale = scale
     }
+
+    /// Multiplies widths and spacings of marks, so that they suit the sheet's narrow side. They are given for a sheet at least as wide as it is high.
+    public static func markScale(aspect: Double) -> Double { min(1, aspect) }
+}
+
+extension CameraSpec {
+    /// The same view on a sheet of paper: a window much taller or wider than paper loses its empty ends, nothing is enlarged.
+    /// `middle` is the subject's place in the picture.
+    public func trimmedToPaper(around middle: V2) -> CameraSpec {
+        let goal = frame.aspect.clamped(0.75, 1.6)
+        guard abs(goal - frame.aspect) > 1e-6 else { return self }
+        var c = self
+        c.frame.aspect = goal
+        // Size of the part that is kept, in heights of the old picture.
+        let kept = goal > frame.aspect ? V2(frame.aspect, frame.aspect / goal) : V2(goal, 1), old = V2(frame.aspect, 1)
+        let centre = simd_clamp(middle, kept / 2, old - kept / 2)
+        // The lens is defined on the picture's diagonal, so a new shape has a new height on film.
+        let height = ((1 + goal * goal) / (1 + frame.aspect * frame.aspect)).squareRoot()
+        c.frame.offset = (frame.offset + (centre - old / 2) * frame.scale) * height
+        c.frame.scale *= kept.y * height
+        return c
+    }
 }
 
 // MARK: - Moving the camera

@@ -36,10 +36,14 @@ public enum CanvasEvent: Sendable {
 
 /// Turns pointer and touch input into changes of the camera or the selected form.
 public final class LabInteraction {
-    private enum Drag { case orbit, form(offset: V3, plane: Double), turn, uniformSize, handle(axis: Int, grabbed: Double) }
+    private enum Drag { case orbit, form(offset: V3, plane: Double), turn, uniformSize, handle(axis: Int, grabbed: Double), lamp(id: Int, depth: Double) }
     private var drag: Drag?
     private let model: LabModel
     public var frame = PlateFrame(rect: .zero)
+    /// Lamps in the picture can be picked up while they are shown.
+    public var showsLamps = false
+    /// The selected form's handles can be picked up while they are shown.
+    public var showsHandles = true
 
     public init(_ model: LabModel) { self.model = model }
 
@@ -52,6 +56,15 @@ public final class LabInteraction {
             let d = direction(f, i, tool), half = f.shape.size[i] * f.transform.scale[i] / 2
             guard let (a, b) = p.project(f.transform.position + d * half, f.transform.position + d * (half + reach)), distance(a, b) > 0.012 else { return nil }
             return (i, a, b)
+        }
+    }
+
+    /// Lamps in front of the eye, in plate coordinates.
+    public static func lamps(_ spec: SceneSpec) -> [(id: Int, place: V2, foot: V2?, isOn: Bool)] {
+        let p = Projector(spec.camera)
+        return spec.lights.compactMap { l in
+            guard case .lamp(let at, _, _) = l.kind, p.depth(at) > 0.1, let q = p.project(at) else { return nil }
+            return (l.id, q, p.project(V3(at.x, 0, at.z)), l.isOn)
         }
     }
 
@@ -94,7 +107,14 @@ public final class LabInteraction {
 
     private func begin(_ p: V2, touch: CGPoint) {
         model.beginEditing()
-        if let f = model.selectedForm {
+        if showsLamps, let near = Self.lamps(model.spec).min(by: { distance($0.place, p) < distance($1.place, p) }),
+           hypot(frame.view(near.place).x - touch.x, frame.view(near.place).y - touch.y) < 26,
+           case .lamp(let at, _, _) = model.spec[light: near.id]?.kind {
+            model.selectedLight = near.id
+            drag = .lamp(id: near.id, depth: Projector(model.spec.camera).depth(at))
+            return
+        }
+        if showsHandles, let f = model.selectedForm {
             let near = Self.handles(model.spec, f.id, tool: model.tool).min { distance($0.tip, p) < distance($1.tip, p) }
             if let near, hypot(frame.view(near.tip).x - touch.x, frame.view(near.tip).y - touch.y) < 24,
                let t = position(alongAxis: Self.direction(f, near.axis, model.tool), through: f.transform.position, at: p) {
@@ -122,9 +142,20 @@ public final class LabInteraction {
             model.edit { $0.camera.orbit(yaw: -delta.x * 2.6, pitch: delta.y * 2.6) }
             return
         }
+        if case .lamp(let id, let depth) = drag {
+            // Across the picture at the same depth, and never below the ground.
+            guard var l = model.spec[light: id], case .lamp(_, let radius, let lumens) = l.kind else { return }
+            let c = Projector(model.spec.camera), r = c.ray(through: p), k = dot(r.direction, c.forward)
+            guard k > 1e-3 else { return }
+            var at = r.origin + r.direction * ((depth - c.depth(r.origin)) / k)
+            at.y = max(at.y, radius + 0.02)
+            l.kind = .lamp(position: at, radius: radius, lumens: lumens)
+            model.edit { $0[light: id] = l }
+            return
+        }
         guard let id = model.selection, var f = model.selectedForm else { return }
         switch drag {
-        case .orbit: return
+        case .orbit, .lamp: return
         case .form(let offset, let plane):
             guard let g = ground(p, height: plane) else { return }
             f.transform.position = g + offset

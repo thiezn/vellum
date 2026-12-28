@@ -1,5 +1,7 @@
 import Journal
+import Interaction
 import SceneCore
+import StageEngine
 import SwiftData
 import SwiftUI
 
@@ -18,6 +20,23 @@ struct StudioView: View {
         #endif
         _path = State(initialValue: [])
     }
+
+    #if DEBUG
+    /// Launch arguments for screenshots, such as -look lines -medium charcoal -show zones,rays -values 3 -day YES
+    private static func prepare(_ m: LabModel) {
+        let d = UserDefaults.standard, show = d.string(forKey: "show")?.split(separator: ",").map(String.init) ?? []
+        if let l = d.string(forKey: "look").flatMap(LabModel.Look.init) { m.look = l }
+        if let x = Medium.all.first(where: { $0.id == d.string(forKey: "medium") }) { m.medium = x }
+        if d.integer(forKey: "select") > 0 { m.selection = d.integer(forKey: "select") }
+        if d.bool(forKey: "day") { m.setDaylight(true) }
+        m.valueSteps = d.integer(forKey: "values")
+        m.showsCrossContours = show.contains("contours")
+        m.showsEdges = show.contains("edges")
+        m.showsLightRays = show.contains("rays")
+        m.showsZones = show.contains("zones")
+        if d.bool(forKey: "plain") { m.showsHorizon = false; m.showsConvergence = false }
+    }
+    #endif
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -47,7 +66,7 @@ struct StudioView: View {
                 switch route {
                 case .lab(let s):
                     #if DEBUG
-                    LabView(title: s.title, scene: s.scene, panel: UserDefaults.standard.string(forKey: "panel").flatMap(LabView.Panel.init), stepsBack: UserDefaults.standard.bool(forKey: "back"))
+                    LabView(title: s.title, scene: s.scene, panel: UserDefaults.standard.string(forKey: "panel").flatMap(LabView.Panel.init), stepsBack: UserDefaults.standard.bool(forKey: "back"), setUp: Self.prepare)
                     #else
                     LabView(title: s.title, scene: s.scene)
                     #endif

@@ -22,6 +22,14 @@ extension Double {
     public func clamped(_ lo: Double, _ hi: Double) -> Double { Swift.min(Swift.max(self, lo), hi) }
 }
 
+extension Int {
+    public func clamped(_ lo: Int, _ hi: Int) -> Int { Swift.min(Swift.max(self, lo), hi) }
+}
+
+extension Float {
+    public func clamped(_ lo: Float, _ hi: Float) -> Float { Swift.min(Swift.max(self, lo), hi) }
+}
+
 /// 2D cross product: twice the signed area spanned by `a` and `b`.
 public func cross2(_ a: V2, _ b: V2) -> Double { a.x * b.y - a.y * b.x }
 

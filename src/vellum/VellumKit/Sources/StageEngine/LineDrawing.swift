@@ -31,8 +31,17 @@ public struct LineDrawing: Sendable {
             case .crease: .crease
             case .slice: .crossContour
             case .intersection: .intersection
+            case .terminator, .castShadow: .shadowEdge
             }
             return Stroke(line: l.points, role: role, weight: weight(l), taper: l.kind == .slice ? 0.6 : 0.3, formID: l.formID)
+        }
+    }
+
+    /// Outlines of the shadows of the main light. A terminator is a gradual turn, so it is drawn lighter than a cast edge.
+    public func shadowEdges() -> [Stroke] {
+        guard let light = scene.spec.keyLight else { return [] }
+        return extractor.shadowEdges(of: light).filter { $0.isVisible && $0.points.pathLength > 0.02 }.map { l in
+            Stroke(line: l.points, role: .shadowEdge, weight: l.kind == .castShadow ? 1.1 : 0.9, strength: l.kind == .castShadow ? 1.1 : 0.75, formID: l.formID)
         }
     }
 
@@ -42,16 +51,11 @@ public struct LineDrawing: Sendable {
 }
 
 extension SceneSpec {
-    /// Direction towards the strongest light, as seen from the middle of the scene.
-    public var keyLightDirection: V3? {
-        var best: (V3, Double)?
-        for l in lights where l.isOn {
-            let (d, e): (V3, Double) = switch l.kind {
-            case .lamp(let p, _, let lumens): (normalize(p - camera.target), lumens / (4 * .pi * max(distance_squared(p, camera.target), 0.01)))
-            case .sun(let time, _, let lux): (time.direction, time.altitudeDegrees > 0 ? lux : 0)
-            }
-            if e > best?.1 ?? 0 { best = (d, e) }
-        }
-        return best?.0
+    /// The light that falls strongest on the middle of the scene.
+    public var keyLight: ResolvedLight? {
+        resolvedLights.max { Colour.luminance($0.illuminance(at: camera.target)) < Colour.luminance($1.illuminance(at: camera.target)) }
     }
+
+    /// Direction towards the strongest light, as seen from the middle of the scene.
+    public var keyLightDirection: V3? { keyLight.map { $0.isSun ? $0.place : normalize($0.place - camera.target) } }
 }

@@ -4,12 +4,12 @@ import SceneCore
 import StageEngine
 import simd
 
-/// State of the perspective lab: the scene, what is selected and which guides are shown.
+/// State of a lab: the scene, what is selected, and which guides and studies are shown.
 @Observable public final class LabModel {
     public enum Look: String, CaseIterable, Identifiable {
         case shaded, both, lines
         public var id: Self { self }
-        public var title: String { switch self { case .shaded: "Shaded"; case .both: "Both"; case .lines: "Lines" } }
+        public var title: String { switch self { case .shaded: "Rendered"; case .both: "Both"; case .lines: "Drawn" } }
     }
     public enum Tool: String, CaseIterable, Identifiable {
         case move, turn, size
@@ -19,27 +19,39 @@ import simd
     }
 
     public private(set) var spec: SceneSpec
-    public var selection: Int?
+    public var selection: Int? { didSet { if selection != oldValue { refreshStudy() } } }
+    /// The light that the light panel changes.
+    public var selectedLight: Int?
     public var tool = Tool.move
-    public var look = Look.shaded { didSet { refreshLines() } }
+    public var look = Look.shaded { didSet { refreshStudy() } }
+    public var medium = Medium.pencil
+    /// Build values with hatching in the drawing.
+    public var drawsTone = true { didSet { refreshStudy() } }
     public var showsHorizon = true
     public var showsConvergence = true
-    public var showsHiddenEdges = false { didSet { refreshLines() } }
+    public var showsHiddenEdges = false { didSet { refreshStudy() } }
+    public var showsCrossContours = false { didSet { refreshStudy() } }
+    public var showsEdges = false { didSet { refreshStudy() } }
+    public var showsLightRays = false { didSet { refreshStudy() } }
+    public var showsZones = false { didSet { refreshStudy() } }
+    /// Group the picture into this many values, 2 to 5. Zero shows it as it is.
+    public var valueSteps = 0 { didSet { refreshStudy() } }
     /// Shrinks the picture so that far vanishing points come into view.
     public var stepsBack = false
     /// Change the lens and walk at the same time, so that the subject keeps its size.
     public var keepsSubjectSize = false
-    /// Line drawing of the current view, one step behind while things move.
-    public private(set) var lines: [Stroke] = []
+    /// Lines, tone and analysis of the current view, one step behind while things move.
+    public private(set) var study = Study()
 
     private var undoStack: [SceneSpec] = []
     private var redoStack: [SceneSpec] = []
     private var gestureStart: SceneSpec?
-    private var lineTask: Task<Void, Never>?
+    private var studyTask: Task<Void, Never>?
 
     public init(_ spec: SceneSpec, selection: Int? = nil) {
         self.spec = spec
         self.selection = selection ?? spec.forms.first?.id
+        selectedLight = (spec.lights.first(where: \.isOn) ?? spec.lights.first)?.id
     }
 
     public var selectedForm: FormSpec? { selection.flatMap { spec[form: $0] } }
@@ -51,8 +63,10 @@ import simd
     /// Changes made between `beginEditing` and `endEditing` undo as one step.
     public func beginEditing() { if gestureStart == nil { gestureStart = spec } }
     public func endEditing() {
-        if let start = gestureStart, start != spec { undoStack.append(start); redoStack = [] }
+        if let start = gestureStart, start.isDifferentEdit(from: spec) { undoStack.append(start); redoStack = [] }
         gestureStart = nil
+        // Finish what was only sketched while moving.
+        refreshStudy()
         if undoStack.count > 100 { undoStack.removeFirst() }
     }
 
@@ -60,23 +74,25 @@ import simd
         let isSingle = gestureStart == nil
         if isSingle { beginEditing() }
         change(&spec)
-        if isSingle { endEditing() }
-        refreshLines()
+        if isSingle { endEditing() } else { refreshStudy() }
     }
 
-    /// The picture's shape follows the window. Not an edit, so it cannot be undone.
-    public func setAspect(_ aspect: Double) {
-        guard aspect.isFinite, aspect > 0.1, abs(aspect - spec.camera.frame.aspect) > 1e-4 else { return }
+    /// The picture's shape follows the window, and its middle the part of the window that no control covers.
+    /// The shift slides the crop and leaves the perspective alone. Not an edit, so it cannot be undone.
+    public func setView(aspect: Double, shift: V2 = .zero) {
+        guard aspect.isFinite, aspect > 0.1, abs(aspect - spec.camera.frame.aspect) > 1e-4 || distance(shift, spec.camera.frame.offset) > 1e-4 else { return }
         spec.camera.frame.aspect = aspect
-        refreshLines()
+        spec.camera.frame.offset = shift
+        refreshStudy()
     }
 
     private func restore(_ s: SceneSpec) {
-        let aspect = spec.camera.frame.aspect
+        let frame = spec.camera.frame
         spec = s
-        spec.camera.frame.aspect = aspect
+        spec.camera.frame = frame
         if let id = selection, spec[form: id] == nil { selection = nil }
-        refreshLines()
+        if selectedLight.flatMap({ spec[light: $0] }) == nil { selectedLight = spec.lights.first?.id }
+        refreshStudy()
     }
     public func undo() { if let s = undoStack.popLast() { redoStack.append(spec); restore(s) } }
     public func redo() { if let s = redoStack.popLast() { undoStack.append(spec); restore(s) } }
@@ -125,7 +141,9 @@ import simd
     }
     /// Step back until everything is in the picture. Used once, when a scene opens in a window of a different shape.
     public func frameIfCropped() {
-        let p = Projector(spec.camera)
+        var camera = spec.camera
+        camera.frame.offset = .zero
+        let p = Projector(camera)
         let isCropped = spec.forms.contains { f in
             Self.corners(f).contains { c in p.project(c).map { $0.x < 0.03 || $0.x > p.aspect - 0.03 || $0.y < 0.03 || $0.y > 0.97 } ?? true }
         }
@@ -146,7 +164,9 @@ import simd
             s.camera.position += shift
             // Walk until everything fits with a margin.
             for _ in 0..<24 {
-                let p = Projector(s.camera)
+                var camera = s.camera
+                camera.frame.offset = .zero
+                let p = Projector(camera)
                 let reach = corners.compactMap { p.project($0) }.map { max(abs($0.x / p.aspect - 0.5), abs($0.y - 0.5)) * 2 }.max() ?? 2
                 if abs(reach - 0.72) < 0.01 { break }
                 s.camera.dolly((reach / 0.72).clamped(0.7, 1.5))
@@ -154,23 +174,93 @@ import simd
         }
     }
 
-    // MARK: Line drawing
+    // MARK: Lights and materials
 
-    private func refreshLines() {
-        guard look != .shaded || showsHiddenEdges else { lineTask?.cancel(); lines = []; return }
-        let spec = spec, wantsVisible = look != .shaded, wantsHidden = showsHiddenEdges
-        let previous = lineTask
-        lineTask = Task {
-            // One extraction at a time; only the latest request runs.
-            await previous?.value
-            guard !Task.isCancelled, spec == self.spec else { return }
-            lines = await Self.draw(spec, visible: wantsVisible, hidden: wantsHidden)
+    public var light: LightSpec? { selectedLight.flatMap { spec[light: $0] } }
+
+    public func addLamp() {
+        let id = spec.nextLightID, n = spec.lights.count { if case .lamp = $0.kind { true } else { false } } + 1
+        edit { s in
+            // Opposite the first lamp, weaker and cooler, as a second light in a studio would be.
+            var place = LightDome.direction(V2(0.55, 0.2), s.camera) * 3
+            if case .lamp(let p, _, _) = s.lights.first?.kind { place = V3(2 * s.camera.target.x - p.x, p.y * 0.7, p.z) - s.camera.target }
+            place.y = max(place.y, 0.4)
+            s.lights.append(LightSpec(id: id, name: "Lamp \(n)", kind: .lamp(position: s.camera.target + place, radius: 0.12, lumens: 1500), kelvin: 6000))
+        }
+        selectedLight = id
+    }
+
+    public func deleteLight() {
+        guard let id = selectedLight else { return }
+        edit { $0[light: id] = nil }
+        selectedLight = spec.lights.first?.id
+    }
+
+    public func setDaylight(_ isDay: Bool) {
+        edit { $0.setDaylight(isDay) }
+        selectedLight = (spec.lights.first(where: \.isOn) ?? spec.lights.first)?.id
+    }
+
+    /// Moves the selected light to a place on the pad of `LightDome`. A lamp keeps its distance; the sun keeps to its path.
+    public func moveLight(to pad: V2) {
+        guard let id = selectedLight else { return }
+        edit { s in
+            guard var l = s[light: id] else { return }
+            switch l.kind {
+            case .lamp(let p, let r, let lumens):
+                // Stay a little above the horizon, so that shadows end somewhere.
+                let limited = pad * min(1, 0.97 / max(length(pad), 1e-9))
+                l.kind = .lamp(position: s.camera.target + LightDome.direction(limited, s.camera) * distance(p, s.camera.target), radius: r, lumens: lumens)
+                s[light: id] = l
+            case .sun(var time, _, _):
+                time.hour = LightDome.hour(nearest: pad, time, s.camera)
+                s.setSun(time, id: id)
+            }
         }
     }
 
-    @concurrent private static func draw(_ spec: SceneSpec, visible: Bool, hidden: Bool) async -> [Stroke] {
-        let drawing = LineDrawing(ResolvedScene(spec, detail: 64))
-        let found = drawing.extractor.outlines() + drawing.extractor.intersections()
-        return (hidden ? drawing.hidden(found) : []) + (visible ? drawing.visible(found) : [])
+    /// Paints the selected form, or the ground when nothing is selected.
+    public func setMaterial(_ m: MaterialSpec) {
+        edit { s in if let id = selection { s[form: id]?.material = m } else { s.environment.ground = m } }
+    }
+
+    // MARK: Study
+
+    private var options: StudyOptions {
+        var l: Set<StudyOptions.Layer> = []
+        if look != .shaded { l.formUnion([.lines, .shadowEdges]); if drawsTone && look == .lines { l.insert(.tone) } }
+        if showsHiddenEdges { l.insert(.hidden) }
+        if showsCrossContours { l.insert(.crossContours) }
+        if showsEdges { l.insert(.edges) }
+        if showsLightRays { l.insert(.light) }
+        if showsZones { l.insert(.zones) }
+        return StudyOptions(l, formID: selection, isQuick: gestureStart != nil, valueSteps: look == .lines ? 0 : valueSteps)
+    }
+
+    private func refreshStudy() {
+        let options = options
+        guard !options.layers.isEmpty || options.valueSteps > 1 else { studyTask?.cancel(); study = Study(); return }
+        let spec = spec, previous = studyTask
+        studyTask = Task {
+            // One study at a time; only the latest request runs.
+            await previous?.value
+            guard !Task.isCancelled, spec == self.spec, options == self.options else { return }
+            let new = await Self.make(spec, options)
+            if !Task.isCancelled { study = new }
+        }
+    }
+
+    /// Waits until the study matches the scene.
+    public func settle() async { await studyTask?.value }
+
+    @concurrent private static func make(_ spec: SceneSpec, _ options: StudyOptions) async -> Study { Study(spec, options) }
+}
+
+extension SceneSpec {
+    /// Ignores the window, which is not part of what a person edits.
+    fileprivate func isDifferentEdit(from other: SceneSpec) -> Bool {
+        var a = self
+        a.camera.frame = other.camera.frame
+        return a != other
     }
 }

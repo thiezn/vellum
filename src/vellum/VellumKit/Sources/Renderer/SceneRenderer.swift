@@ -269,10 +269,15 @@ public final class SceneRenderer {
     // MARK: Showing
 
     /// Draws the current picture into a render pass, stretched to fill it.
-    public func encodeDisplay(into encoder: any MTLRenderCommandEncoder, selection: Int? = nil, accent: SIMD3<Float> = SIMD3(0.9, 0.3, 0.1), lineWidth: Double = 3) {
+    public func encodeDisplay(into encoder: any MTLRenderCommandEncoder, selection: Int? = nil, accent: SIMD3<Float> = SIMD3(0.9, 0.3, 0.1), lineWidth: Double = 3, values: ValueGroups? = nil) {
         guard let spec, let shown, let t = targets, samples > 0 else { return }
         let selected = selection.flatMap { id in formIDs.firstIndex(of: id) }.map { $0 + 1 } ?? 0
-        var d = GPUDisplay(gain: SIMD4(spec.exposureGain.float, 1), used: SIMD4(Float(used.x), Float(used.y), Float(selected), Float(lineWidth)), accent: SIMD4(accent, 0.9))
+        var d = GPUDisplay(gain: SIMD4(spec.exposureGain.float, 0), used: SIMD4(Float(used.x), Float(used.y), Float(selected), Float(lineWidth)), accent: SIMD4(accent, 0.9))
+        if let values, (2...5).contains(values.values.count) {
+            d.gain.w = Float(values.values.count)
+            for (i, l) in values.limits.enumerated() { d.limits[i] = Float(l / 100) }
+            for (i, v) in values.values.enumerated() { if i < 4 { d.values[i] = Float(v / 100) } else { d.lastValue.x = Float(v / 100) } }
+        }
         encoder.setRenderPipelineState(display)
         encoder.setFragmentBytes(&d, length: MemoryLayout<GPUDisplay>.stride, index: 0)
         encoder.setFragmentTexture(shown, index: 0)
@@ -281,7 +286,7 @@ public final class SceneRenderer {
     }
 
     /// Renders a still picture off screen.
-    public func image(of spec: SceneSpec, width: Int, height: Int, samples count: Int = 64, isFiltered: Bool = true) async throws -> CGImage {
+    public func image(of spec: SceneSpec, width: Int, height: Int, samples count: Int = 64, isFiltered: Bool = true, values: ValueGroups? = nil) async throws -> CGImage {
         try await traceStill(spec, width: width, height: height, samples: count, isFiltered: isFiltered)
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.pixelFormat, width: width, height: height, mipmapped: false)
         d.usage = .renderTarget
@@ -292,10 +297,10 @@ public final class SceneRenderer {
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].storeAction = .store
         guard let e = commands.makeRenderCommandEncoder(descriptor: pass) else { throw RendererError.noMemory }
-        encodeDisplay(into: e)
+        encodeDisplay(into: e, values: values)
         e.endEncoding()
-        await finish(commands)
-        return try cgImage(out)
+        await Self.finish(commands)
+        return try Self.cgImage(out)
     }
 
     /// The average luminance per pixel in linear RGB, row by row from the top.
@@ -319,23 +324,23 @@ public final class SceneRenderer {
             let n = min(left, usesAccelerationStructures ? 8 : 2)
             try encodeTrace(Pass(width: width, height: height, samples: n, isFiltered: isFiltered && left <= n), into: commands)
             left -= n
-            await finish(commands)
+            await Self.finish(commands)
             try Task.checkCancellation()
         }
     }
 
-    private func finish(_ commands: any MTLCommandBuffer) async {
+    static func finish(_ commands: any MTLCommandBuffer) async {
         await withCheckedContinuation { c in
             commands.addCompletedHandler { _ in c.resume() }
             commands.commit()
         }
     }
 
-    private func cgImage(_ t: any MTLTexture) throws -> CGImage {
+    static func cgImage(_ t: any MTLTexture, hasAlpha: Bool = false) throws -> CGImage {
         let row = t.width * 4
         var bytes = [UInt8](repeating: 0, count: row * t.height)
         bytes.withUnsafeMutableBytes { t.getBytes($0.baseAddress!, bytesPerRow: row, from: MTLRegionMake2D(0, 0, t.width, t.height), mipmapLevel: 0) }
-        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        let info = CGBitmapInfo(rawValue: (hasAlpha ? CGImageAlphaInfo.premultipliedFirst : .noneSkipFirst).rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
         guard let provider = CGDataProvider(data: Data(bytes) as CFData),
               let image = CGImage(width: t.width, height: t.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { throw RendererError.noMemory }
         return image

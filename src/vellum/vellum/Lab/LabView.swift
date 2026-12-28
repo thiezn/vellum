@@ -5,14 +5,15 @@ import SceneCore
 import StageEngine
 import SwiftData
 import SwiftUI
+import simd
 
-/// The perspective lab: a live scene that fills the window, with glass controls on top.
+/// A lab: a live scene that fills the window, with glass controls on top.
 struct LabView: View {
     enum Panel: String, CaseIterable, Identifiable {
-        case view, lens, guides, forms
+        case view, lens, guides, forms, light, study
         var id: Self { self }
         var title: String { rawValue.capitalized }
-        var symbol: String { switch self { case .view: "cube"; case .lens: "camera.aperture"; case .guides: "point.topleft.down.to.point.bottomright.curvepath"; case .forms: "square.on.circle" } }
+        var symbol: String { switch self { case .view: "cube"; case .lens: "camera.aperture"; case .guides: "point.topleft.down.to.point.bottomright.curvepath"; case .forms: "square.on.circle"; case .light: "lightbulb"; case .study: "circle.lefthalf.filled" } }
     }
 
     let title: String
@@ -28,10 +29,11 @@ struct LabView: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(title: String, scene: SceneSpec, panel: Panel? = nil, stepsBack: Bool = false) {
+    init(title: String, scene: SceneSpec, panel: Panel? = nil, stepsBack: Bool = false, setUp: (LabModel) -> Void = { _ in }) {
         self.title = title
         let m = LabModel(scene)
         m.stepsBack = stepsBack
+        setUp(m)
         _model = State(initialValue: m)
         _interaction = State(initialValue: LabInteraction(m))
         _panel = State(initialValue: panel)
@@ -42,7 +44,10 @@ struct LabView: View {
     var body: some View {
         let guide = PerspectiveGuide(model.spec, forms: guided)
         let aspect = model.spec.camera.frame.aspect
-        let far = model.stepsBack ? guide.points(within: 7, of: V2(aspect / 2, 0.5)) : []
+        let isLighting = panel == .light, showsHandles = panel != .light && panel != .study
+        // Stepping back also brings lamps outside the picture into reach.
+        let lamps = isLighting ? LabInteraction.lamps(model.spec).flatMap { [$0.place, $0.foot].compactMap(\.self) }.filter { distance($0, V2(aspect / 2, 0.5)) < 4 } : []
+        let far = model.stepsBack ? guide.points(within: 7, of: V2(aspect / 2, 0.5)) + lamps : []
         let frame = PlateFrame.fitting(canvas, free: freeArea, aspect: aspect, including: far)
 
         // The picture is an overlay, so that its size never influences the layout of the controls.
@@ -50,8 +55,9 @@ struct LabView: View {
             ZStack(alignment: .topLeading) {
                 if canvas.width > 8 {
                     picture(frame)
-                    if !model.lines.isEmpty { StrokeCanvas(strokes: model.lines, frame: frame) }
-                    GuideOverlay(spec: model.spec, selection: model.selection, tool: model.tool, frame: frame, guide: guide, showsHorizon: model.showsHorizon, showsConvergence: model.showsConvergence)
+                    if !model.study.hidden.isEmpty { StrokeCanvas(strokes: model.study.hidden, frame: frame) }
+                    StudyOverlay(study: model.study, spec: model.spec, selectedLight: model.selectedLight, showsLamps: isLighting, frame: frame)
+                    GuideOverlay(spec: model.spec, selection: model.selection, tool: model.tool, frame: frame, guide: guide, showsHorizon: model.showsHorizon, showsConvergence: model.showsConvergence, showsHandles: showsHandles)
                 }
             }
         }
@@ -59,6 +65,8 @@ struct LabView: View {
         .overlay {
             InputSurface { event in
                 interaction.frame = frame
+                interaction.showsLamps = isLighting
+                interaction.showsHandles = showsHandles
                 interaction.handle(event)
             }
             .accessibilityElement()
@@ -66,12 +74,16 @@ struct LabView: View {
             .accessibilityValue(summary(guide))
             .accessibilityAdjustableAction { model.edit { [d = $0] s in s.camera.orbit(yaw: d == .increment ? 0.2 : -0.2, pitch: 0) } }
         }
+        .overlay { if !model.study.zones.isEmpty { ZoneLabels(marks: model.study.zones, frame: frame, free: freeArea) } }
+        // The picture is on paper and stays light, and so do the marks on it.
+        .environment(\.colorScheme, .light)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             canvas = size
             guard size.height > 8 else { return }
-            model.setAspect(size.width / size.height)
+            model.setView(aspect: size.width / size.height, shift: shift)
             if !isFramed { isFramed = true; model.frameIfCropped() }
         }
+        .task(id: shift) { await slide(to: shift) }
         .ignoresSafeArea()
         .overlay(alignment: width == .compact ? .bottom : .bottomTrailing) { controls(guide) }
         .navigationTitle(title)
@@ -80,13 +92,26 @@ struct LabView: View {
         #endif
         .toolbar { toolbar }
         .focusedSceneValue(\.lab, model)
+        #if DEBUG
+        // Screenshots of the whole path from lab to plate: -freeze YES
+        .task {
+            guard UserDefaults.standard.bool(forKey: "freeze") else { return }
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { freeze() }
+        }
+        #endif
         .navigationDestination(item: $frozen) { PlateView(record: $0) }
         .alert("The scene cannot be shown", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {} message: { Text(problem ?? "") }
     }
 
     @ViewBuilder private func picture(_ frame: PlateFrame) -> some View {
-        SceneView(model.spec, accent: Theme.sanguine) { problem = $0.localizedDescription }
-            .opacity(model.look == .lines ? 0 : model.look == .both ? 0.45 : 1)
+        ZStack {
+            SceneView(model.spec, accent: Theme.sanguine, values: model.valueSteps > 1 ? model.study.values : nil) { problem = $0.localizedDescription }
+                .opacity(model.look == .lines ? 0 : model.look == .both ? 0.55 : 1)
+            if model.look != .shaded {
+                DrawingView([DrawingLayer(model.study.tone), DrawingLayer(model.study.shadowEdges, opacity: 0.8), DrawingLayer(model.study.lines)], medium: model.medium, aspect: model.spec.camera.frame.aspect, showsPaper: model.look == .lines) { problem = $0.localizedDescription }
+            }
+        }
             .frame(width: frame.rect.width, height: frame.rect.height)
             .overlay { if model.stepsBack { Rectangle().stroke(Theme.ink.opacity(0.35), lineWidth: 1) } }
             .offset(x: frame.rect.minX, y: frame.rect.minY)
@@ -94,10 +119,30 @@ struct LabView: View {
             .accessibilityHidden(true)
     }
 
-    /// The canvas less the title bar and the controls.
+    /// How far the middle of the free area lies from the middle of the canvas, in canvas heights.
+    private var shift: V2 {
+        guard canvas.height > 8, panel != nil, controlsSize != .zero, !model.stepsBack else { return .zero }
+        return V2(canvas.width / 2 - freeArea.midX, canvas.height / 2 - freeArea.midY) / canvas.height
+    }
+
+    /// Slides the picture out from under a panel that opens.
+    private func slide(to goal: V2) async {
+        guard canvas.height > 8 else { return }
+        let aspect = canvas.width / canvas.height, start = model.spec.camera.frame.offset
+        if !reduceMotion {
+            for k in 1..<16 {
+                let t = Double(k) / 16, ease = t * t * (3 - 2 * t)
+                model.setView(aspect: aspect, shift: mix(start, goal, t: ease))
+                do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+            }
+        }
+        model.setView(aspect: aspect, shift: goal)
+    }
+
+    /// The canvas less the title bar and the controls. Beside the panel in a wide window, above it in a tall one.
     private var freeArea: CGRect {
         let top = 100.0
-        return width == .compact
+        return width == .compact || canvas.width < canvas.height
             ? CGRect(x: 0, y: top, width: canvas.width, height: canvas.height - top - controlsSize.height - 30)
             : CGRect(x: 0, y: top, width: canvas.width - (panel == nil ? 0 : controlsSize.width), height: canvas.height - top - 90)
     }
@@ -139,15 +184,18 @@ struct LabView: View {
                                 Image(systemName: p.symbol).font(.title3).frame(height: 24)
                                 Text(p.title).font(.caption2)
                             }
-                            .frame(width: 66, height: 50)
-                            .foregroundStyle(panel == p ? Theme.sanguine : Theme.ink)
+                            .frame(width: width == .compact ? 53 : 66, height: 50)
+                            .foregroundStyle(Theme.ink)
+                            .fontWeight(panel == p ? .bold : .regular)
+                            .background { if panel == p { Capsule().fill(Theme.sanguine.opacity(0.22)).padding(.vertical, -2) } }
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(panel == p ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 5)
                 .glassEffect(.regular.interactive(), in: .capsule)
             }
         }
@@ -157,7 +205,10 @@ struct LabView: View {
 
     private func freeze() {
         do {
-            let scene = model.spec
+            var scene = model.spec
+            scene.camera.frame.offset = .zero
+            let p = Projector(scene.camera), places = scene.forms.compactMap { p.project($0.transform.position) }
+            if !places.isEmpty { scene.camera = scene.camera.trimmedToPaper(around: places.reduce(.zero, +) / Double(places.count)) }
             let picture = PlateThumbnail.image(scene, height: 480)
             let record = try PlateRecord(title: "\(title), \(Int(scene.camera.focalLength)) mm", scene: scene, thumbnail: picture.flatMap(PlateThumbnail.encode))
             context.insert(record)
@@ -188,7 +239,7 @@ struct LabCommands: Commands {
                 Button("Three-Point Perspective") { lab?.setPicturePlane(.free) }.keyboardShortcut("3")
                 Button("Orthographic On or Off") { lab?.toggleProjection() }.keyboardShortcut("4")
                 Divider()
-                Button("Show Vanishing Points Outside the Picture") { lab?.stepsBack.toggle() }.keyboardShortcut("b")
+                Button("Show What Lies Outside the Picture") { lab?.stepsBack.toggle() }.keyboardShortcut("b")
                 Button("Frame Everything") { lab?.frameAll() }.keyboardShortcut("0")
                 Divider()
                 Button("Orbit Left") { lab?.edit { $0.camera.orbit(yaw: -0.1, pitch: 0) } }.keyboardShortcut(.leftArrow)

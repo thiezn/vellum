@@ -96,12 +96,14 @@ struct StrokeCanvas: View {
     let strokes: [Stroke]
     let frame: PlateFrame
     var ink = Theme.ink
+    /// Multiplies the tone, for marks that must show on a dark picture.
+    var scale = 1.0
 
     var body: some View {
         Canvas { context, _ in
             for s in strokes where s.points.count > 1 {
-                let path = PlateRenderer.outline(s, scale: frame.rect.height, origin: frame.rect.origin)
-                context.fill(Path(path), with: .color(ink.opacity((s.role.tone * s.strength).clamped(0, 1))))
+                let path = PlateRenderer.outline(s, scale: frame.rect.height, origin: frame.rect.origin, markScale: FrameSpec.markScale(aspect: frame.rect.width / frame.rect.height))
+                context.fill(Path(path), with: .color(ink.opacity((s.role.tone * s.strength * scale).clamped(0, 1))))
             }
         }
         .allowsHitTesting(false)

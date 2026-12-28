@@ -17,6 +17,8 @@ struct LabPanel: View {
             case .lens: lensControls
             case .guides: guideControls
             case .forms: formControls
+            case .light: LightPanel(model: model)
+            case .study: studyControls
             }
         }
         .tint(Theme.sanguine)
@@ -80,9 +82,6 @@ struct LabPanel: View {
     // MARK: Guides
 
     @ViewBuilder private var guideControls: some View {
-        Picker("Look", selection: $model.look) { ForEach(LabModel.Look.allCases) { Text($0.title).tag($0) } }
-            .pickerStyle(.segmented)
-            .labelsHidden()
         Toggle("Horizon", isOn: $model.showsHorizon)
         Toggle("Lines to the vanishing points", isOn: $model.showsConvergence)
         Toggle("Show points outside the picture", isOn: $model.stepsBack)
@@ -93,6 +92,53 @@ struct LabPanel: View {
             let found = GuideOverlay.named(guide)
             Text(found.isEmpty ? "All edges are parallel to the picture plane: nothing converges." : "\(found.count) vanishing point\(found.count == 1 ? "" : "s") for this form. Red follows its width, ochre its height, blue its depth.")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    // MARK: Study
+
+    @ViewBuilder private var studyControls: some View {
+        Picker("Look", selection: $model.look) { ForEach(LabModel.Look.allCases) { Text($0.title).tag($0) } }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        if model.look != .shaded {
+            HStack {
+                Picker("Medium", selection: $model.medium) { ForEach(Medium.all) { Text($0.name).tag($0) } }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                Spacer()
+                if model.look == .lines { Toggle("Tone", isOn: $model.drawsTone).toggleStyle(.button) }
+            }
+        }
+        Picker("Values", selection: $model.valueSteps) {
+            Text("All").tag(0).accessibilityLabel("All values")
+            ForEach(2..<6) { Text("\($0)").tag($0).accessibilityLabel("\($0) values") }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .disabled(model.look == .lines)
+        Toggle("Form lines", isOn: $model.showsCrossContours)
+        Toggle("Edges", isOn: $model.showsEdges)
+        if model.showsEdges { edgeKey }
+        Toggle("Light rays", isOn: $model.showsLightRays)
+        Toggle("Names of light and shadow", isOn: $model.showsZones)
+        if (model.showsZones || model.showsLightRays) && model.selection == nil {
+            Text("Tap a form to study the light on it.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private var edgeKey: some View {
+        HStack(spacing: 14) {
+            ForEach(EdgeQuality.allCases, id: \.self) { q in
+                let s = StudyOverlay.style(q)
+                HStack(spacing: 5) {
+                    Path { $0.move(to: CGPoint(x: 0, y: 5)); $0.addLine(to: CGPoint(x: 22, y: 5)) }.stroke(s.colour, style: s.stroke).frame(width: 22, height: 10)
+                    Text(q.title).font(.caption)
+                }
+                .help(q.explanation)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint(q.explanation)
+            }
         }
     }
 
@@ -123,6 +169,7 @@ struct LabPanel: View {
                 }, range: 0.05...3, text: metres(form.shape.size[axis] * form.transform.scale[axis]), isLogarithmic: true, onEditing: editing)
                     .tint(Theme.axis(axis))
             }
+            MaterialRow(model: model)
             HStack {
                 Button("On the ground", systemImage: "arrow.down.to.line") { model.edit { s in s[form: form.id]?.restOnGround() } }
                 Spacer()
@@ -132,6 +179,7 @@ struct LabPanel: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.bordered)
         } else {
+            MaterialRow(model: model)
             Text("Add a form, or tap one in the scene to change it.").font(.footnote).foregroundStyle(.secondary)
         }
     }

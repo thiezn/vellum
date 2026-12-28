@@ -111,6 +111,23 @@ private func lamp(_ p: V3, radius: Double, lumens: Double = 1000) -> LightSpec {
         #expect(error < 0.01)
     }
 
+    @Test(arguments: [V2.zero, V2(0.25, 0), V2(-0.1, 0.2)]) func fieldAgreesWithThePathTracer(shift: V2) async throws {
+        // The drawing engine and the renderer must see the same values.
+        var spec = SceneSpec.basicForms
+        spec.camera.frame.aspect = 1
+        spec.camera.frame.offset = shift
+        spec.forms[0].material = .terracotta
+        let f = LightField(ResolvedScene(spec), .init(height: size, shadowSamples: 16, bounceSamples: 16))
+        let gpu = try await SceneRenderer().radiance(of: spec, width: size, height: size, samples: 128)
+        let gain = spec.exposureGain
+        var error = 0.0, count = 0.0
+        for i in gpu.indices where f.form[i] >= 0 && f.form[i] < 4 {
+            error += abs(Colour.lightness(min(Colour.luminance(gpu[i].double * gain), 1)) - Double(f.lightness[i]))
+            count += 1
+        }
+        #expect(error / count < 2.5, "mean difference \(error / count) of 100")
+    }
+
     @Test func furnaceNeitherGainsNorLosesLight() async throws {
         // In even light from all sides, a white matte ball disappears.
         let ball = FormSpec(id: 1, name: "Ball", shape: .sphere(radius: 0.6), material: MaterialSpec(name: "White", albedo: V3(1, 1, 1)))

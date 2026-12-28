@@ -44,4 +44,7 @@ struct GPUDisplay {
     var gain: SIMD4<Float>
     var used: SIMD4<Float>
     var accent: SIMD4<Float>
+    var limits = SIMD4<Float>()
+    var values = SIMD4<Float>()
+    var lastValue = SIMD4<Float>()
 }

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Interaction
 import SceneCore
+import StageEngine
 import Testing
 import simd
 
@@ -95,7 +96,7 @@ import simd
     }
 
     @Test(arguments: [0.46, 0.75, 1.6]) func framingShowsEverything(aspect: Double) {
-        model.setAspect(aspect)
+        model.setView(aspect: aspect)
         model.frameIfCropped()
         let p = Projector(model.spec.camera)
         for f in model.spec.forms {
@@ -117,5 +118,89 @@ import simd
         let free = CGRect(x: 0, y: 100, width: 400, height: 300)
         let f = PlateFrame.fitting(CGSize(width: 400, height: 800), free: free, aspect: 0.5, including: [V2(-5, 0.3), V2(4, 0.2)])
         for p in [V2(-5, 0.3), V2(4, 0.2), V2(0, 0), V2(0.5, 1)] { #expect(free.contains(f.view(p))) }
+    }
+
+    // MARK: Light
+
+    @Test func domeGoesBothWays() {
+        for pad in [V2(0.3, -0.6), V2(-0.8, 0.1), V2(0.05, 0.7)] {
+            #expect(distance(LightDome.pad(LightDome.direction(pad, model.spec.camera), model.spec.camera), pad) < 1e-9)
+        }
+        // The rim is level, the middle is overhead, and right on the pad is right in the picture.
+        #expect(abs(LightDome.direction(V2(1, 0), model.spec.camera).y) < 1e-9)
+        #expect(LightDome.direction(.zero, model.spec.camera).y > 0.999)
+        #expect(dot(LightDome.direction(V2(1, 0), model.spec.camera), Projector(model.spec.camera).right) > 0.99)
+        // The bottom of the pad is on the viewer's side.
+        #expect(dot(LightDome.direction(V2(0, 1), model.spec.camera), Projector(model.spec.camera).forward) < 0)
+    }
+
+    @Test func lampKeepsItsDistanceOnTheDome() {
+        guard case .lamp(let before, _, _) = model.light?.kind else { Issue.record("no lamp"); return }
+        model.moveLight(to: V2(0.6, -0.2))
+        guard case .lamp(let after, _, _) = model.light?.kind else { Issue.record("no lamp"); return }
+        let t = model.spec.camera.target
+        #expect(abs(distance(before, t) - distance(after, t)) < 1e-9)
+        #expect(distance(LightDome.pad(after - t, model.spec.camera), V2(0.6, -0.2)) < 1e-9)
+        model.undo()
+        #expect(model.spec == .basicForms)
+    }
+
+    @Test func daylightSwapsLampsForTheSunAndBack() {
+        model.setDaylight(true)
+        #expect(model.spec.hasDaylight && model.spec.resolvedLights.count == 1 && model.spec.resolvedLights[0].isSun)
+        #expect(model.spec.environment.ambientLux > 5000)
+        let path = LightDome.path(SunTime(hour: 10), model.spec.camera)
+        let noon = path.min { abs($0.hour - 12) < abs($1.hour - 12) }!
+        model.moveLight(to: noon.pad)
+        guard case .sun(let time, _, let lux) = model.light?.kind else { Issue.record("no sun"); return }
+        #expect(abs(time.hour - 12) < 0.06 && lux > 80_000)
+        model.setDaylight(false)
+        #expect(!model.spec.hasDaylight && model.spec.resolvedLights.count == 1 && !model.spec.resolvedLights[0].isSun)
+        #expect(model.spec.environment.ambientLux == EnvironmentSpec().ambientLux)
+    }
+
+    @Test func draggedLampStaysUnderThePointer() throws {
+        model.edit { $0.lights[0].kind = .lamp(position: V3(-0.4, 1.1, -0.6), radius: 0.1, lumens: 800) }
+        let i = interaction()
+        i.showsLamps = true
+        let from = frame.view(try #require(LabInteraction.lamps(model.spec).first).place), to = CGPoint(x: from.x + 160, y: from.y + 40)
+        drag(i, from: from, to: to)
+        let now = frame.view(try #require(LabInteraction.lamps(model.spec).first).place)
+        #expect(hypot(now.x - to.x, now.y - to.y) < 0.5)
+    }
+
+    @Test func studyHoldsOnlyWhatIsShown() async {
+        model.showsZones = true
+        model.showsLightRays = true
+        await model.settle()
+        #expect(model.study.zones.count >= 3 && !(model.study.light?.rays.isEmpty ?? true))
+        #expect(model.study.lines.isEmpty && model.study.tone.isEmpty)
+        model.look = .lines
+        await model.settle()
+        #expect(!model.study.lines.isEmpty && !model.study.tone.isEmpty)
+        (model.showsZones, model.showsLightRays, model.look) = (false, false, .shaded)
+        #expect(model.study.lines.isEmpty && model.study.zones.isEmpty)
+    }
+
+    @Test func trimmingKeepsTheSameDrawing() {
+        var tall = model.spec.camera
+        tall.frame.aspect = 0.46
+        let paper = tall.trimmedToPaper(around: V2(0.23, 0.6))
+        #expect(paper.frame.aspect == 0.75)
+        let a = Projector(tall), b = Projector(paper), p = V3(0.2, 0.3, 0.6), q = V3(-0.5, 0.1, 0.2)
+        // The same picture, only on a smaller sheet: widths relative to the sheet's width are unchanged.
+        let before = (a.project(p)! - a.project(q)!) / 0.46, after = (b.project(p)! - b.project(q)!) / 0.75
+        #expect(distance(before, after) < 1e-9)
+    }
+
+    @Test func windowShiftIsNoEditAndKeepsPerspective() {
+        let before = Projector(model.spec.camera).project(V3(0.2, 0.3, 0.6))!
+        model.setView(aspect: model.spec.camera.frame.aspect, shift: V2(0.05, 0.2))
+        let after = Projector(model.spec.camera).project(V3(0.2, 0.3, 0.6))!
+        #expect(distance(before - after, V2(0.05, 0.2)) < 1e-12)
+        #expect(!model.canUndo)
+        model.edit { $0.camera.focalLength = 80 }
+        model.undo()
+        #expect(model.spec.camera.frame.offset == V2(0.05, 0.2))
     }
 }

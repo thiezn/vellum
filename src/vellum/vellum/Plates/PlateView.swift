@@ -9,15 +9,17 @@ import SwiftUI
 /// A frozen view to draw from: the shaded picture, the outline and the construction, each on or off.
 struct PlateView: View {
     let record: PlateRecord
-    @State private var showsShading = true
+    @State private var showsShading = false
+    @State private var showsTone = true
+    @State private var medium = Medium.pencil
     @State private var showsOutline = true
     @State private var showsConstruction = false
-    @State private var layers: (outline: [Stroke], construction: [Stroke]) = ([], [])
+    @State private var layers: (outline: [Stroke], construction: [Stroke], tone: [Stroke]) = ([], [], [])
     @State private var shaded: CGImage?
     @State private var problem: String?
     @State private var isRenaming = false
     @State private var name = ""
-    @Environment(\.displayScale) private var displayScale
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         Group {
@@ -50,10 +52,10 @@ struct PlateView: View {
                 ZStack {
                     Theme.paper
                     if showsShading, let shaded {
-                        Image(shaded, scale: 1, label: Text("Shaded scene")).resizable().opacity(showsOutline || showsConstruction ? 0.55 : 1)
+                        Image(shaded, scale: 1, label: Text("Shaded scene")).resizable().opacity(showsOutline || showsConstruction || showsTone ? 0.55 : 1)
                     }
+                    DrawingView([DrawingLayer(layers.tone, opacity: showsTone ? 1 : 0), DrawingLayer(layers.outline, opacity: showsOutline ? 1 : 0)], medium: medium, aspect: aspect, showsPaper: !showsShading || shaded == nil) { problem = $0.localizedDescription }
                     if showsConstruction { StrokeCanvas(strokes: layers.construction, frame: frame) }
-                    if showsOutline { StrokeCanvas(strokes: layers.outline, frame: frame) }
                 }
                 .frame(width: height * aspect, height: height)
                 .clipShape(.rect(cornerRadius: 4))
@@ -64,10 +66,13 @@ struct PlateView: View {
             }
             if let problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }
             HStack {
-                Toggle("Shading", isOn: $showsShading)
-                Toggle("Outline", isOn: $showsOutline)
-                Toggle("Construction", isOn: $showsConstruction)
+                Picker("Medium", selection: $medium) { ForEach(Medium.all) { Text($0.name).tag($0) } }.pickerStyle(.menu).labelsHidden().fixedSize()
+                Toggle("Outline", systemImage: "scribble.variable", isOn: $showsOutline)
+                Toggle("Tone", systemImage: "line.3.horizontal", isOn: $showsTone)
+                Toggle("Render", systemImage: "circle.lefthalf.filled", isOn: $showsShading)
+                Toggle("Construction", systemImage: "point.topleft.down.to.point.bottomright.curvepath", isOn: $showsConstruction)
             }
+            .labelStyle(PlateLabelStyle(isCompact: width == .compact))
             .toggleStyle(.button)
             .buttonStyle(.glass)
         }
@@ -84,11 +89,27 @@ struct PlateView: View {
         }
     }
 
-    @concurrent private static func layers(_ scene: SceneSpec) async -> (outline: [Stroke], construction: [Stroke]) {
-        let drawing = LineDrawing(ResolvedScene(scene))
+    @concurrent private static func layers(_ scene: SceneSpec) async -> (outline: [Stroke], construction: [Stroke], tone: [Stroke]) {
+        let resolved = ResolvedScene(scene), drawing = LineDrawing(resolved)
         let lines = drawing.extractor.outlines() + drawing.extractor.intersections()
         let guide = PerspectiveGuide(scene, forms: Set(scene.forms.map(\.id)))
-        return (drawing.visible(lines), guide.strokes(aspect: scene.camera.frame.aspect) + drawing.hidden(lines))
+        return (drawing.visible(lines), guide.strokes(aspect: scene.camera.frame.aspect) + drawing.hidden(lines), Hatcher(resolved, LightField(resolved)).strokes())
+    }
+}
+
+/// Icon over a small title where there is little room, title alone elsewhere.
+private struct PlateLabelStyle: LabelStyle {
+    let isCompact: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        if isCompact {
+            VStack(spacing: 3) {
+                configuration.icon.frame(height: 18)
+                configuration.title.font(.system(size: 10)).lineLimit(1).fixedSize()
+            }
+            .frame(minWidth: 34)
+        } else {
+            configuration.title
+        }
     }
 }
 
