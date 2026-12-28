@@ -1,7 +1,7 @@
 # Vellum: progress
 
 ## Now
-M6 AR overlay.
+M7 drawing feedback.
 
 ## Done
 - Gate: Xcode MCP server read, built and searched docs; git push verified (2026-12-28).
@@ -27,7 +27,12 @@ M6 AR overlay.
   - Accepted: `JournalTests` (11): corners within 0.25% of the picture at four camera angles, proportions of A4 within 1.2% from five, paper even within 5% and a mid tone in its place after evening the light, places, video length, size and content, storage.
   - Looked at on iPhone, iPad and Mac with made-up photos (`-sampleJournal YES`, in memory only).
 
+- **M6 AR overlay** (2026-12-28). "On my paper" lays any step of a drill or plate over real paper: strength, size, move, turn, ink colour, earlier steps, lock, step by step. The page is found by its edges, by four marks (a ring and three dots, drawn by hand or printed from the app), or by four corners set by hand. New module `Analysis`: `PagePose` (sheet from four corners), `PageTracker` (joins sightings, ignores glitches, follows a moved page), `Marks`, and the page finder that was in `Journal`.
+  - Accepted: `AnalysisTests` (16): the sheet is found within 0.01 mm from exact corners, within 1 mm after 30 looks that are each 1.5 pixels off; marks within 4 pixels from four sides; the right paper size with the table 3% off. In the simulator, with a made-up photo in place of the camera, the outline lies on the page's corners on iPhone and iPad.
+  - **Not tested with a real camera:** ARKit does not run in the simulator. Room tracking, the table's height, hiding under the hand, screen rotation, and dragging the corners need a device.
+
 ## How to look at things
+- Overlay: `-open drill:form.box.2 -overlayPhoto page | marks -finder marks | hand`, `-panelOpen YES`, `-thenHand YES`.
 - Journal: `-sampleJournal YES -open journal:x -order exercises | places`, `-film YES -play YES`, `-open entry -entryShows Both`; capture: `-open drill:form.box.2 -capture corners | page`.
 - Figures: `-open lab:figure | lab:hand | lab:head -panel figure -body YES`, `-open drill:figure.anatomy.1 -mode steps -stage 3.99 -tapX 0.37 -tapY 0.35`. `vellum-render figure-stages <folder> <bodies|hands|heads> <body> <yaw> <pose>` renders all steps.
 - `Tools/kit.sh run vellum-render drill <folder> <seed> form.box.2 light.shadows.1` renders every step of a drill.
@@ -57,6 +62,8 @@ See the milestones in `PLAN.md`.
 - Tiny stray lines can remain near the corner of a seam in `form.joined` drawings.
 
 ## Decisions
+- 2026-12-28: the overlay uses `ARView` and not `RealityView`, because it needs camera frames, ray casts and people occlusion in one place. Exactly one `OverlayStage` per screen: made in a view's `init` it exists several times and draws nothing.
+- 2026-12-28: when the table is known, the sheet is measured and snapped to a paper size within 9%; before that, A4 is assumed.
 - 2026-12-28: the place of a drawing is off until the learner switches it on. The journal and its photos stay on the device; the map and the first name of a place come from Apple Maps, which then sees the coordinates of that place.
 - 2026-12-28: the Mac app may now open network connections (for that map) and write files that the user picks (for exports).
 - 2026-12-28: evening the light fits one smooth surface to the bare paper instead of a local threshold, so large shaded areas keep their value.

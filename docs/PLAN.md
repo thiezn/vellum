@@ -28,8 +28,8 @@ A new session can resume from this file plus `PROGRESS.md`. The full brief is su
 | `Renderer` | Metal path tracer, overlays, stroke renderer (media + paper) | SceneCore, StageEngine |
 | `Figure` | Body data, blendshapes, skinning, IK, joint limits, balance, annotation, construction forms (the stages are in `StageEngine`) | Geometry |
 | `Exercises` | Curriculum data, drill generator, practice sets | SceneCore, StageEngine, Figure |
-| `Journal` | SwiftData models, page capture, time-lapse | SceneCore |
-| `Analysis` | Alignment to the reference plate and measurements | SceneCore, StageEngine |
+| `Journal` | SwiftData models, places, time-lapse | SceneCore, Analysis |
+| `Analysis` | Finding the page and its marks, its pose in space, alignment to the reference plate, measurements | SceneCore, StageEngine |
 | app | SwiftUI, navigation, design system, AR | all |
 
 ## Key decisions

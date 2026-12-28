@@ -20,6 +20,7 @@ struct PlateView: View {
     @State private var problem: String?
     @State private var isRenaming = false
     @State private var isCapturing = false
+    @State private var overlay: OverlaySubject?
     @State private var name = ""
     @Environment(\.horizontalSizeClass) private var width
 
@@ -37,9 +38,11 @@ struct PlateView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
+            if PaperOverlay.isAvailable, let scene = record.scene { ToolbarItem { Button("On my paper", systemImage: "camera.viewfinder") { overlay = OverlaySubject(title: record.title, scene: scene, kinds: StageKind.standard(for: scene)) } } }
             ToolbarItem { Button("Photograph my drawing", systemImage: "camera") { isCapturing = true } }
             ToolbarItem { Button("Rename", systemImage: "character.cursor.ibeam") { name = record.title; isRenaming = true } }
         }
+        .paperOverlay($overlay)
         .sheet(isPresented: $isCapturing) { CaptureView([CaptureSubject(title: record.title, scene: record.scene)]) }
         .alert("Rename plate", isPresented: $isRenaming) {
             TextField("Name", text: $name)

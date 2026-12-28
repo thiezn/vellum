@@ -13,6 +13,10 @@ struct DrillView: View {
     @State private var model: DrillModel
     @State private var medium = Medium.pencil
     @State private var showsNames = true
+    @State private var overlay: OverlaySubject?
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var width
+    #endif
     /// Drawings waiting to be photographed.
     @State private var capture: [CaptureSubject] = []
     @Environment(\.modelContext) private var context
@@ -61,6 +65,7 @@ struct DrillView: View {
         .task(id: model.item) {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "play") { model.play() }
+            if UserDefaults.standard.string(forKey: "overlayPhoto") != nil { overlay = onPaper }
             if UserDefaults.standard.string(forKey: "capture") != nil { capture = subjects([model.item.seed]) }
             #endif
             await model.prepare()
@@ -69,6 +74,7 @@ struct DrillView: View {
         .sheet(isPresented: Binding { model.finished != nil } set: { if !$0 { model.finished = nil } }) {
             if let f = model.finished { Verdict(drill: model.item.drill, seconds: f.seconds, count: f.seeds.count) { record(f, $0, photographs: $1) } }
         }
+        .paperOverlay($overlay)
         .sheet(isPresented: Binding { !capture.isEmpty } set: { if !$0 { capture = [] } }) { CaptureView(capture) }
     }
 
@@ -263,13 +269,25 @@ struct DrillView: View {
             }
             .help("Change this scene and keep it as your own drill")
         }
+        if PaperOverlay.isAvailable, !isNarrow { ToolbarItem { Button("On my paper", systemImage: "camera.viewfinder") { model.stop(); overlay = onPaper }.help("See the steps on your own paper through the camera") } }
         ToolbarItem {
             Menu("Drawing", systemImage: "pencil.tip") {
+                if PaperOverlay.isAvailable, isNarrow { Button("On my paper", systemImage: "camera.viewfinder") { model.stop(); overlay = onPaper } }
                 Picker("Medium", selection: $medium) { ForEach(Medium.all) { Text($0.name).tag($0) } }
                 Toggle("Names in the drawing", isOn: $showsNames)
             }
         }
     }
+
+    private var isNarrow: Bool {
+        #if os(iOS)
+        width == .compact
+        #else
+        false
+        #endif
+    }
+
+    private var onPaper: OverlaySubject { OverlaySubject(title: model.item.title, scene: model.scene, kinds: model.item.drill.stages, start: model.mode == .steps ? model.index : 0) }
 
     /// One page for every drawing, each with its own scene.
     private func subjects(_ seeds: [UInt64]) -> [CaptureSubject] {

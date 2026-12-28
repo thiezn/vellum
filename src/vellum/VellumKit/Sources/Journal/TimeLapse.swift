@@ -1,4 +1,5 @@
 import AVFoundation
+import Analysis
 import CoreGraphics
 import CoreText
 import CoreVideo

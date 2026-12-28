@@ -36,7 +36,7 @@ public enum PageFinder {
 /// neutral and keeps all three also in half shade, while a table of wood in full light lacks blue.
 struct LightMap {
     let width: Int, height: Int
-    private let grey: [Double]
+    let grey: [Double]
 
     init?(_ image: CGImage, side: Int = 240) {
         let k = Double(side) / Double(max(image.width, image.height)), w = max(Int(Double(image.width) * k), 8), h = max(Int(Double(image.height) * k), 8)

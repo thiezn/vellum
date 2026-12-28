@@ -1,4 +1,5 @@
 #if DEBUG
+import Analysis
 import CoreGraphics
 import Exercises
 import Foundation
@@ -14,6 +15,18 @@ enum SampleJournal {
 
     /// One drawn sheet on a table, as a photograph.
     static var photo: PagePhoto? { sheet("form.box.2", 4, 3).flatMap { SamplePhoto.make($0, tilt: 27, turn: 9, seed: 2)?.photo } }
+
+    /// An empty sheet on a table, with or without corner marks.
+    static func blank(marks: Bool) -> PagePhoto? {
+        guard let c = CGContext(data: nil, width: 1000, height: 1414, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.setFillColor(CGColor(srgbRed: 0.96, green: 0.955, blue: 0.94, alpha: 1))
+        c.fill(CGRect(x: 0, y: 0, width: 1000, height: 1414))
+        if marks, let d = Marks.pdf(.a4), let p = CGDataProvider(data: d as CFData).flatMap({ CGPDFDocument($0) })?.page(at: 1) {
+            c.scaleBy(x: 1000 / p.getBoxRect(.mediaBox).width, y: 1414 / p.getBoxRect(.mediaBox).height)
+            c.drawPDFPage(p)
+        }
+        return c.makeImage().flatMap { SamplePhoto.make($0, tilt: 34, turn: 14, seed: 3)?.photo }
+    }
 
     nonisolated private static func sheet(_ id: String, _ seed: UInt64, _ wobble: Double) -> CGImage? {
         guard let d = Course.drill(id) else { return nil }
