@@ -22,23 +22,23 @@ struct EntryView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let scene = entry.scene
-        VStack(spacing: show == .feedback ? 10 : 16) {
-            if scene != nil { Picker("Show", selection: $show) { ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 440) }
-            if show == .feedback, scene != nil { FeedbackPane(entry: entry, page: page) } else {
-            let layout = isTall ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 24))
-            layout {
-                if show != .exercise || scene == nil { ZoomablePage(image: page, title: entry.title) }
-                if show != .drawing, let scene { ExercisePicture(scene: scene, drill: Course.drill(entry.drillID)).frame(maxWidth: .infinity, maxHeight: .infinity) }
+        let scene = entry.scene, isPage = Course.drill(entry.drillID)?.page != nil, options: [Show] = scene != nil ? Show.allCases : isPage ? [.drawing, .feedback] : [], shown = options.contains(show) ? show : .drawing
+        VStack(spacing: shown == .feedback ? 10 : 16) {
+            if !options.isEmpty { Picker("Show", selection: Binding { shown } set: { show = $0 }) { ForEach(options, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: isPage ? 260 : 440) }
+            if shown == .feedback { Feedback(entry: entry, page: page) } else {
+                let layout = isTall ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(spacing: 24))
+                layout {
+                    if shown != .exercise || scene == nil { ZoomablePage(image: page, title: entry.title) }
+                    if shown != .drawing, let scene { ExercisePicture(scene: scene, drill: Course.drill(entry.drillID)).frame(maxWidth: .infinity, maxHeight: .infinity) }
+                }
+                .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isTall = $0 }
+                VStack(spacing: 4) {
+                    Text(entry.created, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute()).font(.subheadline).foregroundStyle(Theme.quiet)
+                    if !entry.note.isEmpty { Text(entry.note).multilineTextAlignment(.center).frame(maxWidth: 560).textSelection(.enabled) }
+                }
             }
-            .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isTall = $0 }
-            }
-            if show != .feedback || scene == nil { VStack(spacing: 4) {
-                Text(entry.created, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute()).font(.subheadline).foregroundStyle(Theme.quiet)
-                if !entry.note.isEmpty { Text(entry.note).multilineTextAlignment(.center).frame(maxWidth: 560).textSelection(.enabled) }
-            } }
         }
-        .padding(show == .feedback && scene != nil ? 10 : 20)
+        .padding(shown == .feedback ? 10 : 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.paper)
         .navigationTitle(entry.title)

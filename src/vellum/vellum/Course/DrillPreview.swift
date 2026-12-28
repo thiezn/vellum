@@ -56,6 +56,7 @@ struct DrillPreview: View {
     }
 
     @concurrent private static func make(_ d: Drill, _ seed: UInt64) async -> (strokes: [Stroke], aspect: Double) {
+        if let p = d.page { return (p.example(seed: seed), PageTask.aspect) }
         let scene = Generator.scene(d, seed: seed)
         return (finished(d, scene), scene.camera.frame.aspect)
     }

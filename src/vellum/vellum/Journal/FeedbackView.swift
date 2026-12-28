@@ -7,6 +7,13 @@ import StageEngine
 import SwiftUI
 import simd
 
+/// The feedback that fits a drawing: against the scene it was made from, or on everything that fills a page of practice.
+struct Feedback: View {
+    let entry: JournalEntry
+    let page: CGImage?
+    var body: some View { if let p = Course.drill(entry.drillID)?.page { PageReviewPane(entry: entry, page: page, kind: p.kind) } else { FeedbackPane(entry: entry, page: page) } }
+}
+
 /// What was measured in a drawing, shown on the drawing itself: one thing at a time with the picture as large as it can be,
 /// or everything in a list beside it.
 struct FeedbackPane: View {

@@ -30,6 +30,7 @@ struct ConceptView: View {
                         text(progress).frame(width: 360)
                     }
                 }
+                if concept.id == "light.hatching" { HatchStyles() }
                 Text("Drills").font(.studioSection)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 440), spacing: 20, alignment: .top)], alignment: .leading, spacing: 24) {
                     ForEach(concept.drills) { d in
@@ -47,13 +48,15 @@ struct ConceptView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar {
-            ToolbarItem { NavigationLink(value: Route.lab(LabStarter(id: concept.id, title: concept.title, idea: "", scene: scene, overlays: concept.explore, drillID: concept.drills[0].id))) { Label("Open in the lab", systemImage: "arrow.up.left.and.arrow.down.right") } }
+            if concept.drills[0].page == nil { ToolbarItem { NavigationLink(value: Route.lab(LabStarter(id: concept.id, title: concept.title, idea: "", scene: scene, overlays: concept.explore, drillID: concept.drills[0].id))) { Label("Open in the lab", systemImage: "arrow.up.left.and.arrow.down.right") } } }
         }
     }
 
-    private var explorer: some View {
-        SceneExplorer(scene: scene, overlays: concept.explore)
-            .clipShape(.rect(cornerRadius: 18))
+    /// The scene to turn around, or an example of a page that is to be filled.
+    @ViewBuilder private var explorer: some View {
+        if concept.drills[0].page != nil { DrillPreview(drill: concept.drills[1]).padding(12).sheetOfPaper().clipShape(.rect(cornerRadius: 18)) } else {
+            SceneExplorer(scene: scene, overlays: concept.explore).clipShape(.rect(cornerRadius: 18))
+        }
     }
 
     private func text(_ progress: Exercises.Progress) -> some View {
@@ -92,7 +95,7 @@ struct DrillCard: View {
                 if isDone { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.sanguine).accessibilityLabel("Done") }
             }
             Text(drill.goal).font(.subheadline).foregroundStyle(Theme.quiet).multilineTextAlignment(.leading)
-            Text("Level \(drill.level) · \(drill.count == 1 ? "1 drawing" : "\(drill.count) drawings") in \(drill.minutes) minutes").font(.caption).foregroundStyle(Theme.quiet)
+            Text("Level \(drill.level) · \(drill.page != nil ? "A page" : drill.count == 1 ? "1 drawing" : "\(drill.count) drawings") in \(drill.minutes) minutes").font(.caption).foregroundStyle(Theme.quiet)
         }
         .cardHover()
         .accessibilityElement(children: .combine)

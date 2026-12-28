@@ -48,6 +48,8 @@ public struct Drill: Codable, Hashable, Sendable, Identifiable {
     public var minutes: Int
 
     public var conceptID: String { id.split(separator: ".").dropLast().joined(separator: ".") }
+    /// Set when this is a page to fill and not a scene to draw.
+    public var page: PageTask? { if case .page(let p) = setup { p } else { nil } }
     public var topicID: String { String(id.split(separator: ".")[0]) }
 }
 
@@ -77,6 +79,8 @@ public enum Setup: Codable, Hashable, Sendable {
     case ages([String])
     /// Settled cloths, by their names in `Drapes`.
     case drapery([String])
+    /// A page to fill, without a scene.
+    case page(PageTask)
 }
 
 /// Who is in a figure drill. The limits decide how many, how far they turn, and the light.

@@ -14,7 +14,7 @@ struct CourseTests {
             for c in t.concepts {
                 #expect(c.drills.map(\.level) == [1, 2, 3], "\(c.id)")
                 #expect(c.lookFor.count >= 3 && c.mistakes.count >= 3, "\(c.id)")
-                #expect(c.drills.allSatisfy { !$0.goal.isEmpty && !$0.task.isEmpty && !$0.stages.isEmpty && $0.count > 0 && $0.minutes > 0 }, "\(c.id)")
+                #expect(c.drills.allSatisfy { !$0.goal.isEmpty && !$0.task.isEmpty && (!$0.stages.isEmpty || $0.page != nil) && $0.count > 0 && $0.minutes > 0 }, "\(c.id)")
             }
         }
         #expect(Set(Course.drills.map(\.id)).count == Course.drills.count)
@@ -31,7 +31,7 @@ struct CourseTests {
         for c in Course.concepts { #expect(depth(c.id, []) != nil, "\(c.id)") }
     }
 
-    @Test(arguments: Course.drills) func variationsStayWithinTheLimits(_ d: Drill) {
+    @Test(arguments: Course.drills.filter { $0.page == nil }) func variationsStayWithinTheLimits(_ d: Drill) {
         for seed in UInt64(1)...6 {
             let s = Generator.scene(d, seed: seed), c = Check(s, d)
             #expect(c.problems.isEmpty, "\(d.id) seed \(seed): \(c.problems) \(c.cost)")
@@ -62,7 +62,17 @@ struct CourseTests {
         for d in Course.drills.prefix(30) { #expect(Progress(Course.drills.map { Practised(drillID: $0.id, date: .now, feeling: .easy) }).after(d).id != d.id) }
     }
 
-    @Test(arguments: Course.drills) func seedsAreReproducibleAndVaried(_ d: Drill) throws {
+    /// Every page can be made from any seed, stays on its sheet, and is never twice the same.
+    @Test(arguments: PageTask.allCases) func pagesAreVariedAndStayOnTheSheet(_ t: PageTask) {
+        #expect(Course.drills.contains { $0.page == t })
+        #expect(t.example(seed: 3) == t.example(seed: 3) && t.example(seed: 3) != t.example(seed: 4))
+        for seed in UInt64(1)...30 {
+            let s = t.example(seed: seed), p = s.flatMap(\.points).map(\.position)
+            #expect(s.count > 8 && p.allSatisfy { $0.x > 0.03 && $0.y > 0.03 && $0.x < PageTask.aspect - 0.03 && $0.y < 0.97 }, "\(t) \(seed)")
+        }
+    }
+
+    @Test(arguments: Course.drills.filter { $0.page == nil }) func seedsAreReproducibleAndVaried(_ d: Drill) throws {
         let a = Generator.scene(d, seed: 7), b = Generator.scene(d, seed: 7), other = Generator.scene(d, seed: 8)
         #expect(a == b)
         #expect(a != other)

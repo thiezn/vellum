@@ -41,7 +41,7 @@ struct CaptureView: View {
                 case .source: source
                 case .corners: corners
                 case .page: page
-                case .feedback: if let e = model.kept { FeedbackPane(entry: e, page: model.page).padding(12) }
+                case .feedback: if let e = model.kept { Feedback(entry: e, page: model.page).padding(12) }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

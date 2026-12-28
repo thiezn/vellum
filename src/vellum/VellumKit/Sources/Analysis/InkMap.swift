@@ -39,7 +39,7 @@ struct InkMap: Sendable {
     }
 
     /// Mean over a square, in one pass per direction.
-    private static func blurred(_ a: [Double], _ w: Int, _ h: Int, _ r: Int) -> [Double] {
+    static func blurred(_ a: [Double], _ w: Int, _ h: Int, _ r: Int) -> [Double] {
         func pass(_ a: [Double], _ n: Int, _ rows: Int, _ at: (Int, Int) -> Int) -> [Double] {
             var out = a
             for j in 0..<rows {

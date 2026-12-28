@@ -127,7 +127,6 @@ public enum Critic {
     }
 }
 
-private func whole(_ v: Double) -> String { "\(Int(abs(v).rounded()))" }
 private func start(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 
 struct Measurer {

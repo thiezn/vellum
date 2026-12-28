@@ -8,6 +8,8 @@ import simd
 /// Turns a drill and a seed into a scene. The same pair gives the same scene on every device.
 public enum Generator {
     public static func scene(_ drill: Drill, seed: UInt64) -> SceneSpec {
+        // A page to fill has nothing to look at in space.
+        if drill.page != nil { var s = SceneSpec.basicForms; s.forms = []; s.seed = seed; return s }
         var rng = SeededRandom(seed: seed ^ fingerprint(drill.id))
         var best: (cost: Double, scene: SceneSpec)?
         // Draw candidates until one meets every limit. The best one stands if luck runs out.
@@ -197,6 +199,7 @@ private struct Draft {
             place(items, facing: azimuth)
         case .joined(let kinds): join(kinds, facing: azimuth)
         case .boards: boards()
+        case .page: break
         case .sticks: sticks()
         case .discs: discs()
         case .posts: posts()

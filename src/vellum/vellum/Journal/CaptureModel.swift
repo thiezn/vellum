@@ -139,7 +139,7 @@ struct PictureFile: Transferable {
         context.insert(entry)
         do { try context.save() } catch { context.delete(entry); problem = "The page could not be saved. \(error.localizedDescription)"; return false }
         keptCount += 1
-        if subjects.count == 1, entry.scene != nil { kept = entry; step = .feedback; return false }
+        if subjects.count == 1, entry.scene != nil || Course.drill(entry.drillID)?.page != nil { kept = entry; step = .feedback; return false }
         return skip()
     }
 

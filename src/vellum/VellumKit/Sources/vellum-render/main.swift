@@ -420,6 +420,7 @@ case "drill":
     let seed = UInt64(CommandLine.arguments[3]) ?? 1
     for id in CommandLine.arguments.dropFirst(4) {
         guard let d = Course.drill(id) else { print("no drill \(id)"); continue }
+        if let p = d.page { save(PlateRenderer.image(p.example(seed: seed), aspect: PageTask.aspect, height: 600), "page-\(p.rawValue)-\(seed)"); continue }
         let s = Generator.scene(d, seed: seed), check = Check(s, d), b = StageBuilder(s)
         if check.cost > 0 { print("\(id): \(check.problems)") }
         save(try await SceneRenderer().image(of: s, width: Int(480 * s.camera.frame.aspect), height: 480, samples: 48), "drill-\(id)-\(seed)-shaded")

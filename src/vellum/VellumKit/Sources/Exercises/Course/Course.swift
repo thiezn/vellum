@@ -24,6 +24,11 @@ public enum Course {
         return Drill(id: "", title: title, level: 1, goal: goal, task: task, setup: setup, limits: l, stages: stages, count: count, minutes: minutes)
     }
 
+    /// A page to fill. The example shows about as many as fit on A4.
+    static func page(_ title: String, _ task: PageTask, _ minutes: Int, goal: String, task text: String) -> Drill {
+        Drill(id: "", title: title, level: 1, goal: goal, task: text, setup: .page(task), limits: Limits(), stages: [], count: 1, minutes: minutes)
+    }
+
     static func concept(_ id: String, _ title: String, _ idea: String, look: [String], mistakes: [String], needs: [String] = [], explore: [Overlay] = [], _ drills: Drill...) -> Concept {
         Concept(id: id, title: title, idea: idea, lookFor: look, mistakes: mistakes, needs: needs, explore: explore, drills: drills)
     }

@@ -4,6 +4,13 @@ import StageEngine
 
 extension Course {
     static let form = topic("form", "Form", "cube", "Lines, ellipses and the solids that everything else is built from.", [
+        concept("strokes", "Pages of lines", "A hand learns by doing one thing many times. Fill a whole page with lines, without a subject and without an eraser, and the last ones will be better than the first. Then photograph the page and see which lines came out best.",
+                look: ["The whole arm moving, with the wrist still", "A line that begins and ends without a hook", "The best line on the page, and how it felt to draw it"],
+                mistakes: ["Slowing down until the line shakes", "Bending every line the same way around the elbow", "Going over a line that missed"],
+                page("Rows of lines", .lineRows, 5, goal: "Straight in one stroke", task: "Fill a page with long lines, a finger apart. Do some level, some upright and some slanting. Turn the paper as often as you like."),
+                page("From dot to dot", .dotToDot, 6, goal: "Aim, then draw", task: "Put two dots far apart. Move over the paper from one to the other a few times without touching it, then draw the line at once. Keep the lines clear of each other."),
+                page("Lines to one point", .fans, 8, goal: "Every line aims at the same place", task: "Put a dot near the edge. Draw lines that would all pass through it, but let them begin a little way from it. This is the skill behind every vanishing point.")),
+
         concept("lines", "Straight lines", "A confident line is drawn from the shoulder, in one movement, between two marks. Speed keeps it straight; aim comes from rehearsing the movement above the paper. A straight line that misses a little is better than a wobbly one that arrives.",
                 look: ["One stroke per line, without going back over it", "Even spacing between parallel edges", "Lines that start and stop on their marks"],
                 mistakes: ["Drawing from the wrist, which bends every long line", "Sketching a line in many short, hairy pieces", "Watching the pencil instead of the end mark"], explore: [.hidden],
@@ -17,6 +24,13 @@ extension Course {
                 drill("Discs on a rod", .discs, [.ellipseAxes, .contour], 4, 6, goal: "See ellipses open up with distance from eye level", task: "Draw the rod and the long axis of each disc, then each ellipse in one round movement. Go around twice before you press.") { $0.forms = 3...4; $0.eye = 12...25; $0.focal = 35...50; $0.fill = 0.78 },
                 drill("Above and below the eye", .discs, [.ellipseAxes, .contour], 4, 8, goal: "Ellipses that flatten towards eye level and open again above it", task: "Find the disc closest to your eye level: it is the flattest. Those above show their underside.") { $0.forms = 5...5; $0.eye = 0...3; $0.focal = 24...32; $0.fill = 0.82 },
                 drill("Leaning rod", .discs, [.ellipseAxes, .contour], 4, 10, goal: "The long axis stays square to the rod when the rod leans", task: "Draw the leaning rod first. Set each long axis square to it, not level with your paper.") { $0.forms = 4...5; $0.eye = 12...28; $0.tilt = 18...38; $0.focal = 35...50; $0.fill = 0.78 }),
+
+        concept("ovals", "Pages of ellipses", "An ellipse is one round movement, not four curves joined together. Go around twice in the air and once or twice on the paper, and never slow down at the ends.",
+                look: ["The same speed all the way around", "Round ends, also when the ellipse is nearly flat", "Two halves that would match if you folded them"],
+                mistakes: ["Pointed ends from stopping and turning", "Closing the shape with a straight piece", "Drawing small, from the fingers"], needs: ["strokes"],
+                page("A page of ellipses", .freeEllipses, 5, goal: "Round without corners", task: "Fill a page with ellipses, large and small, flat and round, in every direction. Keep them apart, so that you can judge each one."),
+                page("All the same", .ellipseRows, 7, goal: "Repeat what you just did", task: "Draw rows of ellipses with the same width, openness and tilt. The first of a row sets the example for the rest."),
+                page("Opening up", .openingEllipses, 8, goal: "Control how round it is", task: "Begin a row with a nearly flat ellipse and make each next one a little rounder, up to a circle. Keep the long axis equally long and in the same direction.")),
 
         concept("box", "The box", "The box is the most useful form there is: it has a front, a side and a top, so it shows direction. Draw it as a solid thing that you could walk around, with the hidden corners in place.",
                 look: ["Three sets of parallel edges, each closing in slightly with distance", "The far corner, found by drawing through", "Which of the three visible sides is widest"],

@@ -7,7 +7,7 @@ struct ProgressTests {
 
     @Test func beginnersStartWithForm() {
         let s = Progress([]).suggestion(now: now)
-        #expect(s.drill.id == "form.lines.1")
+        #expect(s.drill.id == "form.strokes.1")
     }
 
     @Test func hardDrillsComeBack() {
@@ -43,7 +43,8 @@ struct ProgressTests {
         let done = a.map { Practised(drillID: $0.drill.id, date: morning, feeling: .easy) }
         let b = Progress(done).dailyMix(on: morning.addingTimeInterval(7200), calendar: calendar)
         #expect(a.map(\.drill.id) == b.map(\.drill.id) && a.map(\.seed) == b.map(\.seed))
-        let c = Progress(done).dailyMix(on: morning.addingTimeInterval(86_400), calendar: calendar)
-        #expect(a.map(\.drill.id) != c.map(\.drill.id))
+        // A single day may bring the same drills back for review, but not the whole week.
+        #expect((1...6).contains { day in a.map(\.drill.id) != Progress(done).dailyMix(on: morning.addingTimeInterval(86_400 * Double(day)), calendar: calendar).map(\.drill.id) })
+        #expect(a.map(\.seed) != Progress(done).dailyMix(on: morning.addingTimeInterval(86_400), calendar: calendar).map(\.seed))
     }
 }

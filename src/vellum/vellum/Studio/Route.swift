@@ -10,7 +10,7 @@ enum Route: Hashable {
         switch self {
         case .topic(let id): if let t = Course.topic(id) { TopicView(topic: t) } else { missing }
         case .concept(let id): if let c = Course.concept(id) { ConceptView(concept: c) } else { missing }
-        case .drill(let item): DrillView(item)
+        case .drill(let item): if item.drill.page != nil { PageDrillView(item) } else { DrillView(item) }
         case .mix: MixView()
         case .lab(let s): LabView(starter: s)
         case .plate(let p): PlateView(record: p)
