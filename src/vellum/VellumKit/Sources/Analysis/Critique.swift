@@ -255,9 +255,9 @@ struct Measurer {
                 statement: abs(percent) < 5.5 ? "\(start(p.name)) has the right size next to \(main.part.name), within \(max(Int(abs(percent).rounded(.up)), 1))%." : "\(start(p.name)) is \(whole(percent))% too \(percent > 0 ? "large" : "small") next to \(main.part.name).",
                 advice: "Take one part as your unit and compare every other part with it before you add detail.", marks: shown))
             let off = f.centre + f.shift - place, far = length(off) * 100
-            let side = abs(off.x) > abs(off.y) ? (off.x > 0 ? "to the right" : "to the left") : (off.y > 0 ? "low" : "high")
+            let side = abs(off.x) > abs(off.y) ? (off.x > 0 ? "far to the right" : "far to the left") : (off.y > 0 ? "low" : "high")
             out.append(Finding(kind: .position, part: p.name, drawn: far, expected: 0, error: far / 2.6, sureness: min(f.found, main.fit.found), title: far < 1.9 ? "Everything is in its place" : "Out of place",
-                statement: far < 1.9 ? "\(start(p.name)) sits in the right place next to \(main.part.name)." : "\(start(p.name)) sits too far \(side) next to \(main.part.name), by \(whole(far))% of the picture's height.",
+                statement: far < 1.9 ? "\(start(p.name)) sits in the right place next to \(main.part.name)." : "\(start(p.name)) sits too \(side) next to \(main.part.name), by \(whole(far))% of the picture's height.",
                 advice: "Look at the empty shape between the two and draw that shape. Check with a level and an upright line which points lie on one line.", marks: shown))
         }
         return out

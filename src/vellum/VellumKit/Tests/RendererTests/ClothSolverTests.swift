@@ -1,6 +1,6 @@
 import Figure
 import Geometry
-import Renderer
+@testable import Renderer
 import SceneCore
 import Testing
 import simd
@@ -43,5 +43,16 @@ import simd
         let d = try onABox(), task = Task { try await ClothSolver().settle(d) }
         task.cancel()
         await #expect(throws: CancellationError.self) { _ = try await task.value }
+    }
+}
+
+/// Cutting a frame in bands is only about time: every pixel stays the same.
+@MainActor struct BandTests {
+    @Test(arguments: [false, true]) func bandsGiveTheSamePicture(_ software: Bool) async throws {
+        let whole = try SceneRenderer(forceSoftware: software), cut = try SceneRenderer(forceSoftware: software), pass = SceneRenderer.Pass(width: 90, height: 67, samples: 2)
+        try whole.update(.basicForms)
+        try cut.update(.basicForms)
+        for _ in 0..<2 { _ = try await whole.time(pass); _ = try await cut.time(pass, bands: 5) }
+        #expect(whole.shownPixels() == cut.shownPixels() && !whole.shownPixels().isEmpty)
     }
 }

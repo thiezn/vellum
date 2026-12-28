@@ -35,7 +35,7 @@ struct CompareView: View {
                 }
                 .toggleStyle(.button)
                 .buttonStyle(.glass)
-                Text("Look at both from a distance, or squint. Which one shows its subject first?").font(.subheadline).foregroundStyle(.secondary)
+                Text("Look at both from a distance, or squint. Which one shows its subject first?").font(.subheadline).foregroundStyle(Theme.quiet)
             }
         }
         .padding()

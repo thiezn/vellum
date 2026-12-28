@@ -9,6 +9,7 @@ struct LightPanel: View {
     @Bindable var model: LabModel
     /// The dome takes a lot of room, so it sits beside the sliders where the panel is short.
     var isCompact = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private func editing(_ on: Bool) { on ? model.beginEditing() : model.endEditing() }
 
@@ -28,7 +29,8 @@ struct LightPanel: View {
             .labelsHidden()
             if !isDay { lampRow }
             if let light = model.light {
-                HStack(alignment: .top, spacing: 16) {
+                let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                row {
                     DomePad(model: model, light: light).frame(width: isCompact ? 108 : 124, height: isCompact ? 108 : 124)
                     VStack(spacing: 8) {
                         switch light.kind {

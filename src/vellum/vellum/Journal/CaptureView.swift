@@ -1,3 +1,4 @@
+import AVFoundation
 import Analysis
 import Geometry
 import Journal
@@ -13,6 +14,9 @@ struct CaptureView: View {
     @State private var picked: PhotosPickerItem?
     @State private var showsFiles = false
     @State private var showsCamera = false
+    @State private var cameraIsOff = false
+    @Environment(\.openURL) private var openURL
+    private var mayUseCamera: Bool { ![.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) }
     @State private var isWide = false
     @AppStorage("journalKeepsPlace") private var keepsPlace = false
     @Environment(\.modelContext) private var context
@@ -71,12 +75,17 @@ struct CaptureView: View {
             VStack(spacing: 8) {
                 Text(model.subject.title).font(.studioSection).multilineTextAlignment(.center)
                 Text("Lay the page flat with some table showing around it. Keep your own shadow off it. The camera may stand at an angle.")
-                    .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 420)
+                    .foregroundStyle(Theme.quiet).multilineTextAlignment(.center).frame(maxWidth: 420)
             }
             VStack(spacing: 12) {
                 #if os(iOS)
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button { showsCamera = true } label: { Label("Take a photo", systemImage: "camera").frame(maxWidth: .infinity) }.buttonStyle(.glassProminent)
+                    Button { if mayUseCamera { showsCamera = true } else { cameraIsOff = true } } label: { Label("Take a photo", systemImage: "camera").frame(maxWidth: .infinity) }.buttonStyle(.glassProminent)
+                    if cameraIsOff {
+                        // Without this the camera would open and stay black.
+                        Text("Vellum may not use the camera. You can allow it in Settings, or choose a photo that you have.").font(.footnote).foregroundStyle(Theme.sanguine).multilineTextAlignment(.center).wraps()
+                        if let url = URL(string: UIApplication.openSettingsURLString) { Button("Open Settings") { openURL(url) }.font(.footnote) }
+                    }
                 }
                 #endif
                 PhotosPicker(selection: $picked, matching: .images, preferredItemEncoding: .current) { Label("Choose from Photos", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity) }.buttonStyle(.glass)
@@ -85,7 +94,7 @@ struct CaptureView: View {
             .controlSize(.large)
             .frame(maxWidth: 300)
             #if os(macOS)
-            Text("You can also drop a picture here, or use Import from iPhone in the File menu.").font(.footnote).foregroundStyle(.secondary)
+            Text("You can also drop a picture here, or use Import from iPhone in the File menu.").font(.footnote).foregroundStyle(Theme.quiet)
             #endif
             if let p = model.problem { Text(p).font(.footnote).foregroundStyle(Theme.sanguine).multilineTextAlignment(.center) }
             Spacer(minLength: 0)
@@ -165,14 +174,14 @@ struct CaptureView: View {
             DatePicker("Drawn on", selection: $model.date, in: ...Date.now)
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Even out the light", isOn: $model.evensLight)
-                Text("Takes the lamp's fall-off out of the paper. Your tones keep their place.").font(.footnote).foregroundStyle(.secondary)
+                Text("Takes the lamp's fall-off out of the paper. Your tones keep their place.").font(.footnote).foregroundStyle(Theme.quiet)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Toggle("Keep the place", isOn: $keepsPlace)
                 Group {
                     if model.isLocating { Text("Finding the place") } else if let p = model.spotProblem { Text(p) } else if model.spot != nil { Text("The place is kept with this drawing, on your device.") } else { Text("Lets you browse your drawings by where you made them.") }
                 }
-                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
             }
             .task(id: keepsPlace) { if keepsPlace { await model.locate() } else { model.forgetPlace() } }
             TextField("Note: what worked, what next", text: $model.note, axis: .vertical).lineLimit(2...5)

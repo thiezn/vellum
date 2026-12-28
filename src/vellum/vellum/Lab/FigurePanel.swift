@@ -31,7 +31,7 @@ struct FigurePanel: View {
                 }
             }
         } else {
-            Text("Tap a figure to pose it.").font(.footnote).foregroundStyle(.secondary)
+            Text("Tap a figure to pose it.").font(.footnote).foregroundStyle(Theme.quiet)
         }
     }
 
@@ -46,7 +46,7 @@ struct FigurePanel: View {
                     Button { model.setPose(p) } label: {
                         VStack(spacing: 2) {
                             if f.part != .bust { PoseGlyph(preset: p, part: f.part).frame(width: 62, height: 62) }
-                            Text(p.name).font(.caption).lineLimit(2, reservesSpace: f.part != .bust).multilineTextAlignment(.center)
+                            Text(p.name).font(.caption).lineLimit(2, reservesSpace: f.part != .bust).multilineTextAlignment(.center).dynamicTypeSize(...DynamicTypeSize.xxLarge)
                         }
                         .frame(width: 86)
                         .padding(.vertical, 6)
@@ -67,7 +67,7 @@ struct FigurePanel: View {
         switch f.part {
         case .body:
             Text(model.tool == .pose ? "Drag a hand, foot, elbow, knee, the hips, chest or head. What stands on the ground stays there, and no joint goes further than it can." : model.tool == .turn ? "Drag the figure to turn it." : "Drag the figure across the ground.")
-                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
             balance
         case .hand(let side): hand(f, side)
         case .bust: head(f)
@@ -111,7 +111,7 @@ struct FigurePanel: View {
             angle("Wrist", [(.wrist, side)], 0)
         }
         .controlSize(.small)
-        Text("The last joint of a finger follows the middle one, as tendons make it do.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text("The last joint of a finger follows the middle one, as tendons make it do.").font(.footnote).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private func head(_ f: FigureSpec) -> some View {
@@ -145,7 +145,7 @@ struct FigurePanel: View {
         }
         .scrollIndicators(.hidden)
         if let m = model.measures {
-            Text("\(m.height.formatted(.number.precision(.fractionLength(2)))) m, \(m.heads.formatted(.number.precision(.fractionLength(1)))) heads tall").font(.subheadline).foregroundStyle(.secondary)
+            Text("\(m.height.formatted(.number.precision(.fractionLength(2)))) m, \(m.heads.formatted(.number.precision(.fractionLength(1)))) heads tall").font(.subheadline).foregroundStyle(Theme.quiet)
         }
         VStack(spacing: 6) {
             slider("Height", "short", "tall", \.height)
@@ -261,11 +261,11 @@ struct PartCard: View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline)
-                if path != title { Text(path).font(.caption).foregroundStyle(.secondary) }
+                if path != title { Text(path).font(.caption).foregroundStyle(Theme.quiet) }
                 Text(note).font(.subheadline).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            Button("Close", systemImage: "xmark", action: close).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary).keyboardShortcut(.cancelAction)
+            Button("Close", systemImage: "xmark", action: close).labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(Theme.quiet).keyboardShortcut(.cancelAction)
         }
         .foregroundStyle(Theme.ink)
         .padding(14)

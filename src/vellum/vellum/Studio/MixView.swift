@@ -13,7 +13,7 @@ struct MixView: View {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Today's mix").font(.studioTitle)
-                    Text("One drill from every topic. About \(mix.reduce(0) { $0 + $1.drill.minutes }) minutes.").foregroundStyle(.secondary)
+                    Text("One drill from every topic. About \(mix.reduce(0) { $0 + $1.drill.minutes }) minutes.").foregroundStyle(Theme.quiet)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 440), spacing: 20, alignment: .top)], alignment: .leading, spacing: 24) {
                     ForEach(mix, id: \.drill.id) { m in
@@ -21,7 +21,7 @@ struct MixView: View {
                     }
                 }
                 Text("Everything at once").font(.studioSection)
-                Text("Longer exercises that use several topics together.").foregroundStyle(.secondary)
+                Text("Longer exercises that use several topics together.").foregroundStyle(Theme.quiet)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 440), spacing: 20, alignment: .top)], alignment: .leading, spacing: 24) {
                     ForEach(Course.combined) { d in
                         NavigationLink(value: Route.drill(.fresh(d))) { DrillCard(drill: d, isDone: records.progress.isDone(d)) }.buttonStyle(.plain)

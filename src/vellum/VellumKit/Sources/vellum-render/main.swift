@@ -115,6 +115,23 @@ case "export":
         try guide.pdf(paper: .a4)!.write(to: folder.appending(path: "\(id).pdf"))
         try SceneFile.usdz(spec, title: drill.title).write(to: folder.appending(path: "\(id).usdz"))
     }
+case "bench":
+    // vellum-render bench <folder>: time on the GPU for a frame while moving and for one while still, at window sizes
+    for (name, spec) in [("solids", SceneSpec.basicForms), ("figure and skirt", Generator.scene(Course.drill("drapery.worn.1")!, seed: 3))] {
+        let r = try SceneRenderer(), clock = ContinuousClock()
+        let build = try clock.measure { try r.update(spec) }
+        var moved = spec
+        moved.camera.orbit(yaw: 0.1, pitch: 0)
+        let again = try clock.measure { try r.update(moved) }
+        print(name, "scene", build, "camera only", again, "ray tracing hardware", r.hasRayTracingHardware)
+        for (label, w, h, scale, bounces) in [("moving", 2560, 1600, 0.55, 1), ("still", 2560, 1600, 1.0, 4), ("still", 1179, 2556, 1.0, 4)] {
+            var times: [Double] = []
+            for _ in 0..<12 {
+                times.append(try await r.time(SceneRenderer.Pass(width: Int(Double(w) * scale), height: Int(Double(h) * scale), samples: 1, bounces: bounces)))
+            }
+            print("  \(label) \(w)x\(h) at \(scale): \(times.sorted()[6] * 1000) ms")
+        }
+    }
 case "bake-drapes":
     // vellum-render bake-drapes <Sources/Exercises/Resources/Drapes> [ids...]
     let wanted = Set(arguments.dropFirst(3)), solver = try ClothSolver()

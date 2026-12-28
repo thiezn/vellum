@@ -13,17 +13,21 @@ struct LabPanel: View {
     let drapery: Drapery
     /// The height that a long panel may take before it scrolls.
     var room = 500.0
-    @State private var figureHeight = 100.0
+    @State private var height = 100.0
 
     var body: some View {
+        ScrollView {
+            controls.onGeometryChange(for: Double.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(height, max(room, 160)))
+        .tint(Theme.sanguine)
+    }
+
+    private var controls: some View {
         VStack(alignment: .leading, spacing: 14) {
             switch panel {
-            case .figure:
-                ScrollView {
-                    FigurePanel(model: model, page: Self.startPage).onGeometryChange(for: Double.self) { $0.size.height } action: { figureHeight = $0 }
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(figureHeight, max(room, 160)))
+            case .figure: FigurePanel(model: model, page: Self.startPage)
             case .drape: DrapePanel(model: model, drapery: drapery)
             case .view: viewControls
             case .lens: lensControls
@@ -34,7 +38,7 @@ struct LabPanel: View {
             case .frame: EmptyView()
             }
         }
-        .tint(Theme.sanguine)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func editing(_ on: Bool) { on ? model.beginEditing() : model.endEditing() }
@@ -60,7 +64,7 @@ struct LabPanel: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .disabled(camera.projection == .orthographic)
-        Text(explanation).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(explanation).font(.footnote).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
         Toggle("Horizon", isOn: $model.showsHorizon)
         Toggle("Orthographic", isOn: Binding { camera.projection == .orthographic } set: { _ in model.toggleProjection() })
         ValueSlider(title: "Eye level", value: Binding { camera.position.y } set: { y in
@@ -98,7 +102,7 @@ struct LabPanel: View {
         ValueSlider(title: "Distance", value: Binding { camera.distance } set: { d in model.edit { $0.camera.dolly(d / $0.camera.distance) } }, range: 0.6...20, text: metres(camera.distance), isLogarithmic: true, onEditing: editing)
         Toggle("Keep the subject the same size", isOn: $model.keepsSubjectSize)
         Text("The lens only enlarges the picture. Distance is what changes perspective: come close and lines converge steeply, step back and they flatten. Keep the size fixed and move the lens to see both at once.")
-            .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .font(.footnote).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Guides
@@ -109,11 +113,11 @@ struct LabPanel: View {
         Toggle("Show points outside the picture", isOn: $model.stepsBack)
         Toggle("Hidden edges", isOn: $model.showsHiddenEdges)
         if model.selection == nil {
-            Text("Tap a form to see where its edges converge.").font(.footnote).foregroundStyle(.secondary)
+            Text("Tap a form to see where its edges converge.").font(.footnote).foregroundStyle(Theme.quiet)
         } else {
             let found = guide.namedPoints
             Text(found.isEmpty ? "All edges are parallel to the picture plane: nothing converges." : "\(found.count) vanishing point\(found.count == 1 ? "" : "s") for this form. Red follows its width, ochre its height, blue its depth.")
-                .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -145,7 +149,7 @@ struct LabPanel: View {
         Toggle("Light rays", isOn: $model.showsLightRays)
         Toggle("Names of light and shadow", isOn: $model.showsZones)
         if (model.showsZones || model.showsLightRays) && model.selection == nil {
-            Text("Tap a form to study the light on it.").font(.footnote).foregroundStyle(.secondary)
+            Text("Tap a form to study the light on it.").font(.footnote).foregroundStyle(Theme.quiet)
         }
     }
 
@@ -202,7 +206,7 @@ struct LabPanel: View {
             .buttonStyle(.bordered)
         } else {
             MaterialRow(model: model)
-            Text("Add a form, or tap one in the scene to change it.").font(.footnote).foregroundStyle(.secondary)
+            Text("Add a form, or tap one in the scene to change it.").font(.footnote).foregroundStyle(Theme.quiet)
         }
     }
 

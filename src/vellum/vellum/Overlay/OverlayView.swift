@@ -34,7 +34,7 @@ struct OverlayView: View {
         ZStack {
             if let stage { StageHost(stage: stage)
                 .gesture(SimultaneousGesture(slide, pinch))
-                .onTapGesture(count: 2) { withAnimation { model.scale = 1; model.shift = .zero } }
+                .onTapGesture(count: 2) { gently { model.scale = 1; model.shift = .zero } }
                 .accessibilityLabel("Camera view of your paper") }
             if model.finder == .hand, !model.isLocked { handles }
         }
@@ -122,7 +122,7 @@ struct OverlayView: View {
                 Button("Previous step", systemImage: "chevron.left") { model.step -= 1 }.disabled(model.step <= 0)
                 VStack(spacing: 1) {
                     Text(model.stage?.title ?? "Preparing").font(.headline)
-                    if !model.stages.isEmpty { Text("Step \(model.step + 1) of \(model.stages.count)").font(.caption).foregroundStyle(.secondary) }
+                    if !model.stages.isEmpty { Text("Step \(model.step + 1) of \(model.stages.count)").font(.caption).foregroundStyle(Theme.quiet) }
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
@@ -142,7 +142,7 @@ struct OverlayView: View {
                 Button("Turn", systemImage: "rotate.right") { model.turn() }.buttonStyle(.glass).disabled(model.pose == nil)
                 Spacer(minLength: 0)
                 if model.pose != nil, !model.isLocked, model.finder != .hand { Button("Search again", systemImage: "arrow.clockwise") { model.searchAgain() }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle) }
-                Button("Settings", systemImage: showsSettings ? "chevron.down" : "slider.horizontal.3") { withAnimation(.snappy) { showsSettings.toggle() } }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+                Button("Settings", systemImage: showsSettings ? "chevron.down" : "slider.horizontal.3") { gently { showsSettings.toggle() } }.labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
             }
         }
         .padding(16)

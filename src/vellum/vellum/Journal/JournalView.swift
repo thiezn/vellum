@@ -104,7 +104,7 @@ struct JournalView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(k.title).font(.cardTitle)
-                            Text(span(k.entries)).font(.subheadline).foregroundStyle(.secondary)
+                            Text(span(k.entries)).font(.subheadline).foregroundStyle(Theme.quiet)
                             Spacer()
                             if k.entries.count > 1 { filmButton("Time-lapse", k.entries, title: k.title) }
                         }
@@ -139,6 +139,7 @@ struct EntryCard: View {
     @State private var picture: CGImage?
     @State private var asksToDelete = false
     @Environment(\.modelContext) private var context
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         NavigationLink(value: Route.entry(entry)) {
@@ -146,8 +147,8 @@ struct EntryCard: View {
                 Color.clear.aspectRatio(1, contentMode: .fit).overlay(alignment: .bottomLeading) {
                     if let picture { Image(picture, scale: 1, label: Text(entry.title)).resizable().scaledToFit().clipShape(.rect(cornerRadius: 2)).shadow(color: .black.opacity(0.18), radius: 4, y: 2) } else { RoundedRectangle(cornerRadius: 2).fill(Theme.card) }
                 }
-                Text(entry.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(entry.created, format: .dateTime.day().month().year()).font(.caption).foregroundStyle(.secondary)
+                Text(entry.title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? 3 : 1).multilineTextAlignment(.leading)
+                Text(entry.created, format: .dateTime.day().month().year()).font(.caption).foregroundStyle(Theme.quiet)
             }
             .cardHover()
         }
@@ -197,7 +198,7 @@ private struct PlacesView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(stored(p)?.name ?? "Unnamed place").font(.studioSection)
-                        Text(p.members.count == 1 ? "1 drawing" : "\(p.members.count) drawings").font(.subheadline).foregroundStyle(.secondary)
+                        Text(p.members.count == 1 ? "1 drawing" : "\(p.members.count) drawings").font(.subheadline).foregroundStyle(Theme.quiet)
                         Spacer()
                         Button("Rename", systemImage: "character.cursor.ibeam") { newName = stored(p)?.name ?? ""; renaming = p }.buttonStyle(.glass).controlSize(.small)
                     }
@@ -217,7 +218,7 @@ private struct PlacesView: View {
                     if let s = stored(p) { s.name = n } else { context.insert(PlaceName(name: n, latitude: p.centre.x, longitude: p.centre.y)) }
                 }
             }
-            if without > 0 { Text(without == 1 ? "1 drawing has no place." : "\(without) drawings have no place.").font(.footnote).foregroundStyle(.secondary) }
+            if without > 0 { Text(without == 1 ? "1 drawing has no place." : "\(without) drawings have no place.").font(.footnote).foregroundStyle(Theme.quiet) }
         }
     }
 }

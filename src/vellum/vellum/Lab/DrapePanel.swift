@@ -100,7 +100,7 @@ struct DrapePanel: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
             ValueSlider(title: drapery.style == .skirt || drapery.style == .cape ? "Length" : "Size", value: $drapery.size, range: Drapery.range(drapery.style), text: "\(drapery.size.formatted(.number.precision(.fractionLength(2)))) m", onEditing: { _ in })
-            Text(explanation).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(explanation).font(.footnote).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
             if let p = drapery.progress {
                 HStack(spacing: 14) {
                     ProgressView(value: p) { Text("The cloth is falling").font(.footnote) }

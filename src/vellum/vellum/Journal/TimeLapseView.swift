@@ -65,11 +65,11 @@ struct TimeLapseView: View {
             Text(subject.title).font(.studioTitle).multilineTextAlignment(.center)
             HStack(alignment: .bottom, spacing: 20) {
                 thumb(first, subject.entries.first?.created)
-                Image(systemName: "arrow.right").font(.title2).foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "arrow.right").font(.title2).foregroundStyle(Theme.quiet).accessibilityHidden(true)
                 thumb(last, subject.entries.last?.created)
             }
             .frame(maxHeight: 340)
-            Text("\(subject.entries.count) drawings, \(Duration.seconds(plan.seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide)))").foregroundStyle(.secondary)
+            Text("\(subject.entries.count) drawings, \(Duration.seconds(plan.seconds).formatted(.units(allowed: [.minutes, .seconds], width: .wide)))").foregroundStyle(Theme.quiet)
             ValueSlider(title: "Time for each drawing", value: $hold, range: 0.2...3, text: "\(hold.formatted(.number.precision(.fractionLength(1)))) s", isLogarithmic: true).frame(maxWidth: 360).disabled(progress != nil)
             if let progress {
                 ProgressView(value: progress) { Text("Making the video") }.frame(maxWidth: 360)
@@ -85,7 +85,7 @@ struct TimeLapseView: View {
     private func thumb(_ image: CGImage?, _ date: Date?) -> some View {
         VStack(spacing: 8) {
             if let image { Image(decorative: image, scale: 1).resizable().scaledToFit().clipShape(.rect(cornerRadius: 2)).shadow(color: .black.opacity(0.18), radius: 6, y: 3) } else { Color.clear }
-            if let date { Text(date, format: .dateTime.day().month().year()).font(.caption).foregroundStyle(.secondary) }
+            if let date { Text(date, format: .dateTime.day().month().year()).font(.caption).foregroundStyle(Theme.quiet) }
         }
         .frame(maxWidth: 220)
     }

@@ -65,7 +65,7 @@ struct ConceptView: View {
             let needs = concept.needs.compactMap(Course.concept)
             if !needs.isEmpty {
                 HStack(spacing: 8) {
-                    Text("Builds on").font(.subheadline).foregroundStyle(.secondary)
+                    Text("Builds on").font(.subheadline).foregroundStyle(Theme.quiet)
                     ForEach(needs) { c in NavigationLink(c.title, value: Route.concept(c.id)).font(.subheadline).buttonStyle(.bordered) }
                 }
             }
@@ -91,8 +91,8 @@ struct DrillCard: View {
                 Spacer()
                 if isDone { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.sanguine).accessibilityLabel("Done") }
             }
-            Text(drill.goal).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-            Text("Level \(drill.level) · \(drill.count == 1 ? "1 drawing" : "\(drill.count) drawings") in \(drill.minutes) minutes").font(.caption).foregroundStyle(.secondary)
+            Text(drill.goal).font(.subheadline).foregroundStyle(Theme.quiet).multilineTextAlignment(.leading)
+            Text("Level \(drill.level) · \(drill.count == 1 ? "1 drawing" : "\(drill.count) drawings") in \(drill.minutes) minutes").font(.caption).foregroundStyle(Theme.quiet)
         }
         .cardHover()
         .accessibilityElement(children: .combine)

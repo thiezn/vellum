@@ -72,7 +72,7 @@ struct PlateView: View {
                 .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if let problem { Text(problem).font(.footnote).foregroundStyle(.secondary) }
+            if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.quiet) }
             HStack {
                 Picker("Medium", selection: $medium) { ForEach(Medium.all) { Text($0.name).tag($0) } }.pickerStyle(.menu).labelsHidden().fixedSize()
                 Toggle("Outline", systemImage: "scribble.variable", isOn: $showsOutline)

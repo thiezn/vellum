@@ -1,7 +1,7 @@
 # Vellum: progress
 
 ## Now
-M9 polish.
+All nine milestones are done. What is left needs a real iPhone or iPad, see "Next".
 
 ## Done
 - Gate: Xcode MCP server read, built and searched docs; git push verified (2026-12-28).
@@ -38,7 +38,15 @@ M9 polish.
 - **M8 Drapery and export** (2026-12-28). A cloth falls on the GPU (`Renderer/ClothSolver`, `Cloth.metal`: position-based, 14 small steps per frame, coloured threads for stretch, shear and bending, friction, cloth against cloth, and bodies as a `DistanceField`), comes to rest and is frozen as `FormShape.cloth`. From then on it is a form like any other, so drawing, light, overlay, journal and export need nothing special. `Draping` holds the ways to hang it: over a form, from one point, between two points, skirt, cape, lap. The lab has a Drape panel. New topic Drapery: 6 concepts, 18 drills and a new step, Folds, which traces crests and hollows and marks what holds the cloth. New module `Export`: a PDF guide (subject, a page per step, a page to compare) and a USDZ (forms, materials, lights and the same camera).
   - Accepted: `ClothSolverTests` (rests on a box, a skirt stays outside the body, stretch under 3%, same seed gives the same folds, can be stopped), `ClothTests` (closed solid, folds of a known wave are found), `ExportTests` (RealityKit loads the file and every form is in its place; the camera in the file sees what the drawing shows; a page for every step). All 18 drills were rendered at every step and looked at with several seeds, and so were the PDF pages.
   - Looked at on iPhone, iPad (portrait) and Mac. Measured on an M1 Max with a free GPU: 0.6 to 4 s for a cloth.
-  - Not done by hand: the share sheet on iPhone and iPad and the save panel on the Mac. The files behind them were made and checked.
+  - Not seen: the save panel on the Mac. The file behind it was made and checked. The share sheet opens for both kinds of file (iPad simulator, M9).
+
+- **M9 Polish** (2026-12-28).
+  - Accessibility: Apple's accessibility audit ran on the main screens in the iPhone simulator. Secondary text is darker (`Theme.quiet`, at least 4.8:1 where it was measured on screenshots); the audit still reports some text on glass that measures 5.5:1 or more. Cards, panels and slider rows adapt to the accessibility text sizes; panels scroll when they run out of room. Dark mode with increased contrast was looked at. Reduce Motion is respected in the journal, feedback and overlay too.
+  - Speed: a slow refining frame goes to the GPU in bands of about 8 ms, frames no longer queue behind each other, and the picture rests while a cloth falls. `BandTests` proves that the picture stays the same, pixel by pixel. Before the bands, the live view held up the cloth and the rest of the screen on a large iPad.
+  - Error states: a journal that cannot be opened no longer stops the app (`-brokenJournal YES`), and a refused camera is explained with a way to Settings.
+  - App icon (`Tools/icon.py` writes `AppIcon.icon`), the full Apache licence in the credits, and `Tools/check.sh` now also makes the Release build for real devices, which had an error of its own.
+  - Tried with simulated touches: orbit, pinch, drape, export to the share sheet, and photo to feedback. iPad landscape was looked at on six screens.
+  - Measured on an M1 Max (`vellum-render bench`): one moving frame at 2560 x 1600 takes the GPU 9 to 12 ms (60 fps allows 16.7), one still sample 43 to 57 ms, a camera move costs no scene work, a new scene 5 to 21 ms. The app uses about 62 MB in the studio (simulator, Release).
 
 ## How to look at things
 - Cloth: `-open lab:figure -panel drape -drape skirt | cape`, `-open lab:solids -panel drape -drape cover`; Mac: `-open drill:drapery.cover.1 -export pdf | usdz`. `vellum-render drape <folder> <style> [size] [fabric] [seed] [pose]`, `vellum-render export <folder> <seed> <drills>`.
@@ -56,19 +64,18 @@ M9 polish.
 - `Tools/shoot.sh <simulator id> out.png -open lab:solids -panel forms` for screenshots; `Tools/preview.sh <Xcode window id> Lab/LabView.swift out.png` for the Mac.
 
 ## Next
-See the milestones in `PLAN.md`.
+On a real iPhone and iPad: the overlay (tracking, lock, hiding under the hand, rotation), the journal camera, the location prompt, frame rate and heat, pose handles with a finger, draping time, launch time. Then tune the feedback limits (`allowed`, `match`) with real pencil drawings.
 
 ## Known issues
 - In the first session the Xcode MCP tools were not registered with Claude Code although the server was healthy. `Tools/xcode-mcp.py` talks to the same server (`xcrun mcpbridge`).
 - `swift build` cannot find the Metal compiler unless `TOOLCHAINS` names the Metal toolchain. `Tools/check.sh` uses `xcodebuild`, which does not have this problem.
 
 - The camera, location prompt, and Import from iPhone have not been tried on real devices. Page finding was tested with made-up photos only.
-- Frame rate and touch gestures have not been measured on a real iPhone or iPad yet, only in the simulator, in unit tests and on an M1 Max.
+- Frame rate and touch gestures have not been tried on a real iPhone or iPad yet, only in the simulator, in unit tests and on an M1 Max. Launch takes 2.5 s in the simulator, most of it in the simulator's loader; the time on a device is unknown.
 
 - Mac: Xcode's preview host stopped launching the app on this Mac (launch timeout), probably because of an earlier ad hoc signed copy that shared its container, or a system prompt that waits on screen. Do not launch the `Tools/check.sh` build by hand; use a copy with its own bundle identifier (see above).
 - The cast shadow line on a round form stops just short of the terminator.
 
-- iPad landscape has not been looked at; it uses the same wide layout as the Mac.
 - Figures: the thigh and lower leg cylinders meet in a small step at the knee, and a short stray tick can stay at the cut edge of a bust.
 - The pose handles have not been tried with a finger on a device yet.
 - Tiny stray lines can remain near the corner of a seam in `form.joined` drawings.
@@ -77,6 +84,7 @@ See the milestones in `PLAN.md`.
 - Draping takes longer while other apps use the GPU, and has not been timed on an iPhone.
 
 ## Decisions
+- 2026-12-28: the tool bar of the lab keeps its size at large text sizes, like a system tab bar; a long press shows the name large.
 - 2026-12-28: the course uses cloths that were settled beforehand (500 KB), so that an exercise looks the same on every device and nobody waits. The lab settles its own.
 - 2026-12-28: a cloth does not follow when its form or figure changes. The panel says that it no longer fits and offers to drape it again.
 - 2026-12-28: the scene is exported as USDZ, written by our own code, and not as `.reality`: Quick Look, Reality Composer Pro and Blender open it too. Model I/O cannot write USDZ and drops lights.

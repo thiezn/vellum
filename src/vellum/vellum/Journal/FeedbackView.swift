@@ -8,6 +8,7 @@ import SwiftUI
 
 /// What was measured in a drawing: one thing that is right, and at most two to work on, shown on the drawing itself.
 struct FeedbackPane: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let entry: JournalEntry
     let page: CGImage?
     @State private var critique: Critique?
@@ -39,13 +40,13 @@ struct FeedbackPane: View {
         VStack(spacing: 8) {
             ZoomablePage(image: page, title: entry.title, marks: shown?.marks ?? [])
                 .aspectRatio(page.map { Double($0.width) / Double($0.height) }, contentMode: .fit)
-                .animation(.snappy, value: chosen)
+                .animation(reduceMotion ? nil : .snappy, value: chosen)
             if let marks = shown?.marks, !marks.isEmpty {
                 HStack(spacing: 18) {
                     if marks.contains(where: { $0.role == .drawn }) { legend("What you drew", .drawn) }
                     legend(shown?.kind == .values ? "Edge of the shadow" : "Where it belongs", .right)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Theme.quiet)
             }
         }
     }
@@ -61,7 +62,7 @@ struct FeedbackPane: View {
                 } else {
                     if let s = c.strength { card(s, "What works", "checkmark.seal", isStrength: true) }
                     ForEach(Array(c.fixes.enumerated()), id: \.element.id) { i, f in card(f, c.fixes.count > 1 ? "Work on this, \(i + 1) of \(c.fixes.count)" : "Work on this", "pencil.and.outline", isStrength: false) }
-                    ForEach(c.remarks, id: \.self) { Label($0, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary) }
+                    ForEach(c.remarks, id: \.self) { Label($0, systemImage: "info.circle").font(.footnote).foregroundStyle(Theme.quiet) }
                     DisclosureGroup("All \(c.findings.count) measurements", isExpanded: $showsAll) {
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(c.findings) { f in
@@ -84,7 +85,7 @@ struct FeedbackPane: View {
                 }
             }
         } else {
-            HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Measuring your drawing") }.foregroundStyle(.secondary).frame(maxWidth: .infinity).padding()
+            HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Measuring your drawing") }.foregroundStyle(Theme.quiet).frame(maxWidth: .infinity).padding()
         }
     }
 
@@ -94,7 +95,7 @@ struct FeedbackPane: View {
                 Label(heading, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(isStrength ? Theme.bluePencil : Theme.sanguine)
                 Text(f.title).font(.cardTitle)
                 Text(f.statement).font(.callout).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                if !isStrength { Text(words[f.id] ?? f.advice).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
+                if !isStrength { Text(words[f.id] ?? f.advice).font(.callout).foregroundStyle(Theme.quiet).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
@@ -114,12 +115,12 @@ struct FeedbackPane: View {
         let tonal: Set<StageKind> = [.shadowShapes, .masses, .planes, .fullValue, .edges]
         let c = await Critic.review(page, scene: scene, judgesValues: Course.drill(entry.drillID).map { !tonal.isDisjoint(with: $0.stages) } ?? true)
         guard !Task.isCancelled else { return }
-        withAnimation { critique = c; chosen = c.fixes.first?.id ?? c.strength?.id }
+        gently { critique = c; chosen = c.fixes.first?.id ?? c.strength?.id }
         // The measurements are there at once; better sentences follow if this device can make them.
         for f in c.fixes {
             let w = await Coach.advice(for: f)
             guard !Task.isCancelled else { return }
-            if let w { withAnimation { words[f.id] = w } }
+            if let w { gently { words[f.id] = w } }
         }
     }
 }

@@ -200,31 +200,40 @@ public final class SceneRenderer {
         return t
     }
 
-    /// Adds samples to the picture, starting over if its size changed.
-    public func encodeTrace(_ pass: Pass, into commands: any MTLCommandBuffer) throws {
+    /// Adds samples to the picture, starting over if its size changed. `before` are command buffers that run earlier; each takes
+    /// a band of the picture, so that the GPU can serve others in between.
+    public func encodeTrace(_ pass: Pass, into commands: any MTLCommandBuffer, before: [any MTLCommandBuffer] = []) throws {
         guard let spec, let b = buffers else { return }
         let t = try prepare(pass.width, pass.height)
         if used != SIMD2(pass.width, pass.height) { samples = 0; used = SIMD2(pass.width, pass.height) }
         let lights = spec.resolvedLights.prefix(8).map(GPULight.init)
         var frame = frame(spec, pass, lights: lights.count)
-        guard let e = commands.makeComputeCommandEncoder() else { throw RendererError.noMemory }
-        e.setComputePipelineState(trace)
-        e.setBytes(&frame, length: MemoryLayout<GPUFrame>.stride, index: 0)
         let lightData = lights.isEmpty ? [GPULight(ResolvedLight(place: .zero, isSun: true, radius: 0, strength: .zero))] : Array(lights)
-        lightData.withUnsafeBytes { e.setBytes($0.baseAddress!, length: $0.count, index: 1) }
-        e.setBuffer(b.positions, offset: 0, index: 2)
-        e.setBuffer(b.normals, offset: 0, index: 3)
-        e.setBuffer(b.indices, offset: 0, index: 4)
-        e.setBuffer(b.forms, offset: 0, index: 5)
-        e.setBuffer(try buffer(materials.isEmpty ? [GPUMaterial(.plaster)] : materials.map(GPUMaterial.init)), offset: 0, index: 6)
-        if let s = b.structure { e.setAccelerationStructure(s, bufferIndex: 7) } else {
-            e.setBuffer(b.nodes, offset: 0, index: 7)
-            e.setBuffer(b.order, offset: 0, index: 8)
+        let materialData = try buffer(materials.isEmpty ? [GPUMaterial(.plaster)] : materials.map(GPUMaterial.init)), bands = before.count + 1
+        var last: (any MTLComputeCommandEncoder)?
+        for (i, c) in (before + [commands]).enumerated() {
+            guard let e = c.makeComputeCommandEncoder() else { throw RendererError.noMemory }
+            var firstRow = UInt32(pass.height * i / bands)
+            e.setComputePipelineState(trace)
+            e.setBytes(&frame, length: MemoryLayout<GPUFrame>.stride, index: 0)
+            lightData.withUnsafeBytes { e.setBytes($0.baseAddress!, length: $0.count, index: 1) }
+            e.setBuffer(b.positions, offset: 0, index: 2)
+            e.setBuffer(b.normals, offset: 0, index: 3)
+            e.setBuffer(b.indices, offset: 0, index: 4)
+            e.setBuffer(b.forms, offset: 0, index: 5)
+            e.setBuffer(materialData, offset: 0, index: 6)
+            if let s = b.structure { e.setAccelerationStructure(s, bufferIndex: 7) } else {
+                e.setBuffer(b.nodes, offset: 0, index: 7)
+                e.setBuffer(b.order, offset: 0, index: 8)
+            }
+            e.setBytes(&firstRow, length: 4, index: 9)
+            e.setTexture(t.light, index: 0)
+            e.setTexture(t.albedo, index: 1)
+            e.setTexture(t.guide, index: 2)
+            dispatch(e, trace, pass, rows: pass.height * (i + 1) / bands - Int(firstRow))
+            if i < bands - 1 { e.endEncoding() } else { last = e }
         }
-        e.setTexture(t.light, index: 0)
-        e.setTexture(t.albedo, index: 1)
-        e.setTexture(t.guide, index: 2)
-        dispatch(e, trace, pass)
+        guard let e = last else { return }
         samples += pass.samples
 
         e.setComputePipelineState(average)
@@ -251,9 +260,9 @@ public final class SceneRenderer {
         shown = from
     }
 
-    private func dispatch(_ e: any MTLComputeCommandEncoder, _ p: any MTLComputePipelineState, _ pass: Pass) {
+    private func dispatch(_ e: any MTLComputeCommandEncoder, _ p: any MTLComputePipelineState, _ pass: Pass, rows: Int? = nil) {
         let w = p.threadExecutionWidth
-        e.dispatchThreads(MTLSize(width: pass.width, height: pass.height, depth: 1), threadsPerThreadgroup: MTLSize(width: w, height: p.maxTotalThreadsPerThreadgroup / w, depth: 1))
+        e.dispatchThreads(MTLSize(width: pass.width, height: rows ?? pass.height, depth: 1), threadsPerThreadgroup: MTLSize(width: w, height: p.maxTotalThreadsPerThreadgroup / w, depth: 1))
     }
 
     private func frame(_ spec: SceneSpec, _ pass: Pass, lights: Int) -> GPUFrame {
@@ -336,6 +345,24 @@ public final class SceneRenderer {
             await Self.finish(commands)
             try Task.checkCancellation()
         }
+    }
+
+    /// Seconds that the GPU needs for one pass.
+    public func time(_ pass: Pass, bands: Int = 1) async throws -> Double {
+        guard let c = queue.makeCommandBuffer() else { throw RendererError.noMemory }
+        let before = (1..<max(bands, 1)).compactMap { _ in queue.makeCommandBuffer() }
+        try encodeTrace(pass, into: c, before: before)
+        for b in before { b.commit() }
+        await Self.finish(c)
+        return (before + [c]).reduce(0) { $0 + $1.gpuEndTime - $1.gpuStartTime }
+    }
+
+    /// The picture before exposure, for tests.
+    func shownPixels() -> [Float16] {
+        guard let shown else { return [] }
+        var out = [Float16](repeating: 0, count: used.x * used.y * 4)
+        out.withUnsafeMutableBytes { shown.getBytes($0.baseAddress!, bytesPerRow: used.x * 8, from: MTLRegionMake2D(0, 0, used.x, used.y), mipmapLevel: 0) }
+        return out
     }
 
     static func finish(_ commands: any MTLCommandBuffer) async {

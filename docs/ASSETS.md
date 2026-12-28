@@ -11,6 +11,7 @@ Everything in the app is made in code, in the public domain (CC0), or, for the b
 | Alarm clock | `alarm_clock.vmesh` | Poly Haven, Alarm Clock 01, https://polyhaven.com/a/alarm_clock_01 | CC0 1.0 |
 | Books | `book_set.vmesh` | Poly Haven, Decorative Book Set 01, https://polyhaven.com/a/decorative_book_set_01 | CC0 1.0 |
 | Mug, bottle, bowl, all basic forms | made in code | Vellum | own work |
+| App icon | `vellum/AppIcon.icon`, made with `Tools/icon.py` | Vellum | own work |
 | Settled cloths | `Exercises/Resources/Drapes`, made with `vellum-render bake-drapes` | Vellum; the figures under them come from the body model below | own work |
 
 The `.vmesh` files are made from `assets/props/*.usdz` (origins and conversion notes in `assets/manifest.json`):
@@ -24,7 +25,7 @@ The `.vmesh` files are made from `assets/props/*.usdz` (origins and conversion n
 | Base mesh, blendshapes, skeleton, skin weights | in `body.vbody` | MakeHuman (MPFB2) data that comes with Anny | CC0 1.0 |
 | Regions, names, notes, landmarks, muscles, construction forms, joint limits, poses | `Figure/Resources/anatomy.json`, `Figure/*.swift` | Vellum | own work |
 
-Required notice: Anny, Copyright (c) 2025 NAVER Corp., licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Changed for this app: data converted to a compact form, code rewritten.
+Required notice: Anny, Copyright (c) 2025 NAVER Corp., licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Changed for this app: data converted to a compact form, code rewritten. The full licence text ships with the app (`vellum/Licenses/Anny-LICENSE.txt`) and opens from the credits.
 
 The smplx and smpl topologies and the "smpl" extra are not free. They were never downloaded, and `Tools/anny/export.py` blocks them. The optional face units pack is not used either.
 

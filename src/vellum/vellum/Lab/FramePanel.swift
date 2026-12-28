@@ -32,9 +32,9 @@ struct FramePanel: View {
                 .labelsHidden()
                 Toggle("Thirds", isOn: $model.showsThirds)
                 Toggle("Diagonals", isOn: $model.showsDiagonals)
-                Text("Guides help you notice where things sit. They do not decide.").font(.footnote).foregroundStyle(.secondary)
+                Text("Guides help you notice where things sit. They do not decide.").font(.footnote).foregroundStyle(Theme.quiet)
             } else {
-                Text("Put a frame over the scene to find your picture. Drag it, or pull a corner. Outside the frame you still turn the scene.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text("Put a frame over the scene to find your picture. Drag it, or pull a corner. Outside the frame you still turn the scene.").font(.footnote).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
             }
             HStack {
                 Button("Keep version", systemImage: "plus.rectangle.on.rectangle", action: keep)

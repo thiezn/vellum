@@ -16,6 +16,7 @@ struct StudioView: View {
     @State private var isAdding = false
     @Environment(\.modelContext) private var context
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init() {
         #if DEBUG
@@ -48,7 +49,7 @@ struct StudioView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 40) {
                     if width == .compact { VStack(spacing: 14) { suggestion; mix } } else {
-                        HStack(spacing: 20) { suggestion; mix.frame(width: 270) }.frame(height: 280)
+                        HStack(spacing: 20) { suggestion; mix.frame(width: 270) }.frame(height: typeSize.isAccessibilitySize ? 420 : 280)
                     }
                     topics
                     journal
@@ -86,8 +87,8 @@ struct StudioView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Draw next").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sanguine)
                     Text(s.drill.title).font(.studioTitle).multilineTextAlignment(.leading).minimumScaleFactor(0.7)
-                    Text(s.drill.goal).multilineTextAlignment(.leading)
-                    Text(s.reason).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                    Text(s.drill.goal).multilineTextAlignment(.leading).wraps()
+                    Text(s.reason).font(.subheadline).foregroundStyle(Theme.quiet).multilineTextAlignment(.leading).wraps()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -113,7 +114,7 @@ struct StudioView: View {
                     .frame(maxHeight: .infinity)
                 }
                 Text("Today's mix").font(.cardTitle)
-                Text(n == mix.count ? "All done for today." : "Four drills from different topics. \(n) of \(mix.count) done.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                Text(n == mix.count ? "All done for today." : "Four drills from different topics. \(n) of \(mix.count) done.").font(.subheadline).foregroundStyle(Theme.quiet).multilineTextAlignment(.leading).wraps()
             }
             .padding(20)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -135,14 +136,14 @@ struct StudioView: View {
         let progress = records.progress
         return VStack(alignment: .leading, spacing: 14) {
             Text("Topics").font(.studioSection)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: width == .compact ? 2 : 4), alignment: .leading, spacing: 22) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: (width == .compact ? 2 : 4) / (typeSize.isAccessibilitySize ? 2 : 1)), alignment: .leading, spacing: 22) {
                 ForEach(Course.topics) { t in
                     let done = t.concepts.reduce(0) { $0 + progress.level($1) }, all = t.concepts.count * 3
                     NavigationLink(value: Route.topic(t.id)) {
                         VStack(alignment: .leading, spacing: 8) {
                             PaperCard { if let d = Course.drill(Self.covers[t.id] ?? "") { DrillPreview(drill: d, seed: 4) } }
                             Label(t.title, systemImage: t.symbol).font(.cardTitle)
-                            Text(t.summary).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                            Text(t.summary).font(.subheadline).foregroundStyle(Theme.quiet).multilineTextAlignment(.leading).wraps()
                             ProgressView(value: Double(done), total: Double(all)).tint(Theme.sanguine).accessibilityLabel("\(done) of \(all) drills done")
                         }
                         .cardHover()
@@ -158,12 +159,13 @@ struct StudioView: View {
 
     private var journal: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
+            let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            row {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Journal").font(.studioSection)
-                    Text(entries.isEmpty ? "Photograph what you draw. The app straightens the page and keeps it with its exercise." : entries.count == 1 ? "1 drawing" : "\(entries.count) drawings").foregroundStyle(.secondary)
+                    Text(entries.isEmpty ? "Photograph what you draw. The app straightens the page and keeps it with its exercise." : entries.count == 1 ? "1 drawing" : "\(entries.count) drawings").foregroundStyle(Theme.quiet)
                 }
-                Spacer()
+                if !typeSize.isAccessibilitySize { Spacer() }
                 Button("Add a drawing", systemImage: "camera") { isAdding = true }.buttonStyle(.glass)
                 if !entries.isEmpty { NavigationLink("Open", value: Route.journal).buttonStyle(.glass) }
             }
@@ -179,7 +181,7 @@ struct StudioView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Open lab").font(.studioSection)
-                Text("Build a scene, move the eye and the light, and freeze what you want to draw.").foregroundStyle(.secondary)
+                Text("Build a scene, move the eye and the light, and freeze what you want to draw.").foregroundStyle(Theme.quiet)
             }
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 18) {
@@ -188,7 +190,7 @@ struct StudioView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 PaperCard { ScenePreview(scene: s.scene) }
                                 Text(s.title).font(.cardTitle)
-                                Text(s.idea).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                                Text(s.idea).font(.subheadline).foregroundStyle(Theme.quiet).multilineTextAlignment(.leading)
                             }
                             .frame(width: 220)
                             .cardHover()
@@ -232,7 +234,7 @@ struct StudioView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Your plates").font(.studioSection)
             if plates.isEmpty {
-                Text("Freeze a view in the lab and it is kept here to draw from.").foregroundStyle(.secondary)
+                Text("Freeze a view in the lab and it is kept here to draw from.").foregroundStyle(Theme.quiet)
             } else {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 158, maximum: 240), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
                     ForEach(plates) { p in
@@ -261,7 +263,7 @@ private struct PlateCard: View {
             .frame(height: 140)
             .clipShape(.rect(cornerRadius: 10))
             Text(record.title).font(.subheadline).lineLimit(1)
-            Text(record.created, format: .dateTime.day().month().hour().minute()).font(.caption).foregroundStyle(.secondary)
+            Text(record.created, format: .dateTime.day().month().hour().minute()).font(.caption).foregroundStyle(Theme.quiet)
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)

@@ -156,7 +156,7 @@ struct LabView: View {
 
     @ViewBuilder private func picture(_ frame: PlateFrame) -> some View {
         ZStack {
-            SceneView(model.spec, accent: Theme.sanguine, values: model.valueSteps > 1 ? model.study.values : nil) { problem = $0.localizedDescription }
+            SceneView(model.spec, accent: Theme.sanguine, values: model.valueSteps > 1 ? model.study.values : nil, isResting: drapery.progress != nil) { problem = $0.localizedDescription }
                 .opacity(model.look == .lines ? 0 : model.look == .both ? 0.55 : 1)
             if model.look != .shaded {
                 DrawingView([DrawingLayer(model.study.tone), DrawingLayer(model.study.shadowEdges, opacity: 0.8), DrawingLayer(model.study.lines)], medium: model.medium, aspect: model.spec.camera.frame.aspect, showsPaper: model.look == .lines) { problem = $0.localizedDescription }
@@ -235,7 +235,7 @@ struct LabView: View {
             VStack(alignment: width == .compact ? .center : .trailing, spacing: 12) {
                 if let panel {
                     Group {
-                        if panel == .frame { FramePanel(model: model, group: group, keep: keepVersion) } else { LabPanel(panel: panel, model: model, guide: guide, drapery: drapery, room: width == .compact ? canvas.height * 0.4 : canvas.height - 260) }
+                        if panel == .frame { FramePanel(model: model, group: group, keep: keepVersion) } else { LabPanel(panel: panel, model: model, guide: guide, drapery: drapery, room: width == .compact ? canvas.height * 0.46 : canvas.height - 260) }
                     }
                         .padding(18)
                         .frame(maxWidth: 380)
@@ -256,6 +256,9 @@ struct LabView: View {
                             .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
+                        // Like a tab bar, it stays small; a long press shows the name large.
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                        .accessibilityShowsLargeContentViewer { Label(p.title, systemImage: p.symbol) }
                         .accessibilityAddTraits(panel == p ? .isSelected : [])
                     }
                 }

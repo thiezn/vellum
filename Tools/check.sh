@@ -2,16 +2,16 @@
 # Builds the app for macOS and iOS and runs every package test suite, side by side, each in its own build folder.
 # Prints each problem once and a verdict per part. Exit code 0 means everything passed.
 #   Tools/check.sh            everything
-#   Tools/check.sh mac        only the named parts: mac, ios, tests
+#   Tools/check.sh mac        only the named parts: mac, ios, phone (a Release build for real devices), tests
 root=${0:A:h}/..
 out=${VELLUM_BUILD:-${TMPDIR:-/tmp}/vellum-check}
-parts=(${@:-mac ios tests})
-[[ $# == 0 ]] && parts=(mac ios tests)
+parts=(${@:-mac ios phone tests})
+[[ $# == 0 ]] && parts=(mac ios phone tests)
 mkdir -p $out
 rm -f $out/*.code
 app() {
   xcodebuild -project $root/src/vellum/vellum.xcodeproj -scheme vellum -destination "generic/platform=$2" -derivedDataPath $out/$1 \
-    ONLY_ACTIVE_ARCH=YES ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=$3 build > $out/$1.log 2>&1
+    ONLY_ACTIVE_ARCH=YES ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=$3 -configuration ${4:-Debug} build > $out/$1.log 2>&1
   echo $? > $out/$1.code
 }
 tests() {
@@ -26,6 +26,7 @@ for part in $parts; do
   case $part in
     mac) app mac macOS YES & ;;
     ios) app ios "iOS Simulator" NO & ;;
+    phone) app phone iOS NO Release & ;;
     tests) tests & ;;
   esac
 done

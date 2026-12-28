@@ -14,6 +14,7 @@ struct TopicView: View {
     let topic: Topic
     @Query private var records: [PracticeRecord]
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let progress = records.progress, next = progress.next(in: topic)
@@ -21,7 +22,7 @@ struct TopicView: View {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(topic.title).font(.studioTitle)
-                    Text(topic.summary).foregroundStyle(.secondary)
+                    Text(topic.summary).foregroundStyle(Theme.quiet)
                 }
                 if let next {
                     NavigationLink(value: Route.drill(.fresh(next))) {
@@ -29,7 +30,7 @@ struct TopicView: View {
                             DrillPreview(drill: next).frame(width: 92, height: 70).sheetOfPaper().clipShape(.rect(cornerRadius: 10))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Next: \(next.title)").font(.cardTitle)
-                                Text(next.goal).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                                Text(next.goal).font(.subheadline).foregroundStyle(Theme.quiet).multilineTextAlignment(.leading)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "chevron.right").foregroundStyle(.tertiary)
@@ -41,7 +42,7 @@ struct TopicView: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: width == .compact ? 158 : 215, maximum: 320), spacing: 18, alignment: .top)], alignment: .leading, spacing: 24) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 300 : width == .compact ? 158 : 215, maximum: typeSize.isAccessibilitySize ? 440 : 320), spacing: 18, alignment: .top)], alignment: .leading, spacing: 24) {
                     ForEach(topic.concepts) { c in
                         NavigationLink(value: Route.concept(c.id)) { card(c, progress) }.buttonStyle(.plain)
                     }
@@ -62,11 +63,11 @@ struct TopicView: View {
         let missing = progress.missing(c)
         return VStack(alignment: .leading, spacing: 8) {
             PaperCard { DrillPreview(drill: c.drills[min(progress.level(c), 2)]) }
-            Text(c.title).font(.cardTitle).multilineTextAlignment(.leading)
-            HStack(spacing: 8) {
+            Text(c.title).font(.cardTitle).multilineTextAlignment(.leading).wraps()
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 LevelMarks(level: progress.level(c))
                 // Nothing is locked: this only says what would help.
-                if let m = missing.first { Text("after \(m.title.lowercased())").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if let m = missing.first { Text("after \(m.title.lowercased())").font(.caption).foregroundStyle(Theme.quiet).multilineTextAlignment(.leading).wraps() }
             }
         }
         .cardHover()

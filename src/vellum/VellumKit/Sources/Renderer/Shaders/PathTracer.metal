@@ -309,24 +309,24 @@ static void tracePixel(Scene scene, Geometry geometry, constant Frame &frame, co
     }
 }
 
-kernel void traceHardware(uint2 pixel [[thread_position_in_grid]],
+kernel void traceHardware(uint2 place [[thread_position_in_grid]], constant uint &firstRow [[buffer(9)]],
                           constant Frame &frame [[buffer(0)]], constant Light *lights [[buffer(1)]],
                           device const packed_float3 *positions [[buffer(2)]], device const packed_float3 *normals [[buffer(3)]],
                           device const uint *indices [[buffer(4)]], device const uint *forms [[buffer(5)]], device const Material *materials [[buffer(6)]],
                           primitive_acceleration_structure structure [[buffer(7)]],
                           texture2d<float, access::read_write> light [[texture(0)]], texture2d<float, access::read_write> albedo [[texture(1)]],
                           texture2d<float, access::write> guide [[texture(2)]]) {
-    tracePixel(HardwareScene{ structure }, Geometry{ positions, normals, indices, forms, materials }, frame, lights, pixel, light, albedo, guide);
+    tracePixel(HardwareScene{ structure }, Geometry{ positions, normals, indices, forms, materials }, frame, lights, uint2(place.x, place.y + firstRow), light, albedo, guide);
 }
 
-kernel void traceSoftware(uint2 pixel [[thread_position_in_grid]],
+kernel void traceSoftware(uint2 place [[thread_position_in_grid]], constant uint &firstRow [[buffer(9)]],
                           constant Frame &frame [[buffer(0)]], constant Light *lights [[buffer(1)]],
                           device const packed_float3 *positions [[buffer(2)]], device const packed_float3 *normals [[buffer(3)]],
                           device const uint *indices [[buffer(4)]], device const uint *forms [[buffer(5)]], device const Material *materials [[buffer(6)]],
                           device const Node *nodes [[buffer(7)]], device const uint *order [[buffer(8)]],
                           texture2d<float, access::read_write> light [[texture(0)]], texture2d<float, access::read_write> albedo [[texture(1)]],
                           texture2d<float, access::write> guide [[texture(2)]]) {
-    tracePixel(SoftwareScene{ nodes, order, positions, indices }, Geometry{ positions, normals, indices, forms, materials }, frame, lights, pixel, light, albedo, guide);
+    tracePixel(SoftwareScene{ nodes, order, positions, indices }, Geometry{ positions, normals, indices, forms, materials }, frame, lights, uint2(place.x, place.y + firstRow), light, albedo, guide);
 }
 
 // MARK: Edge-aware filter

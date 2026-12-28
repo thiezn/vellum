@@ -36,11 +36,10 @@ final class OverlayStage: UIView {
     init(_ model: OverlayModel) {
         self.model = model
         #if DEBUG
-        let isPhoto = Self.photoFeed != nil
+        view = ARView(frame: .zero, cameraMode: Self.photoFeed == nil ? .ar : .nonAR, automaticallyConfigureSession: false)
         #else
-        let isPhoto = false
+        view = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
         #endif
-        view = ARView(frame: .zero, cameraMode: isPhoto ? .nonAR : .ar, automaticallyConfigureSession: false)
         super.init(frame: .zero)
         view.renderOptions = [.disableMotionBlur, .disableDepthOfField, .disableGroundingShadows, .disableCameraGrain, .disableHDR]
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -52,7 +51,7 @@ final class OverlayStage: UIView {
         anchor.addChild(sheet)
         view.scene.addAnchor(anchor)
         updates = view.scene.subscribe(to: SceneEvents.Update.self) { [weak self] e in self?.tick(e.deltaTime) }
-        if !isPhoto { run() }
+        if view.cameraMode == .ar { run() }
     }
     required init?(coder: NSCoder) { nil }
 
@@ -115,7 +114,7 @@ final class OverlayStage: UIView {
     /// How well the device knows where it is.
     private func judge() {
         guard view.cameraMode == .ar else { return }
-        if AVCaptureDevice.authorizationStatus(for: .video) == .denied { model.condition = .denied; return }
+        if [.denied, .restricted].contains(AVCaptureDevice.authorizationStatus(for: .video)) { model.condition = .denied; return }
         guard let camera = view.session.currentFrame?.camera else { return }
         let old = model.condition
         let new: OverlayModel.Condition = switch camera.trackingState {

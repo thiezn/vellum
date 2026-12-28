@@ -34,7 +34,7 @@ struct EntryView: View {
             .onGeometryChange(for: Bool.self) { $0.size.height > $0.size.width } action: { isTall = $0 }
             }
             if show != .feedback || scene == nil { VStack(spacing: 4) {
-                Text(entry.created, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute()).font(.subheadline).foregroundStyle(.secondary)
+                Text(entry.created, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute()).font(.subheadline).foregroundStyle(Theme.quiet)
                 if !entry.note.isEmpty { Text(entry.note).multilineTextAlignment(.center).frame(maxWidth: 560).textSelection(.enabled) }
             } }
         }
@@ -108,7 +108,7 @@ struct ZoomablePage: View {
                     .simultaneousGesture(DragGesture().updating($pull) { v, s, _ in if zoom > 1 { s = v.translation } }.onEnded { v in
                         if zoom > 1 { shift = kept(CGSize(width: shift.width + v.translation.width, height: shift.height + v.translation.height), g.size, zoom) }
                     })
-                    .onTapGesture(count: 2) { withAnimation(.snappy) { zoom = zoom > 1 ? 1 : 2.5; shift = .zero } }
+                    .onTapGesture(count: 2) { gently { zoom = zoom > 1 ? 1 : 2.5; shift = .zero } }
                     .accessibilityZoomAction { a in zoom = (zoom * (a.direction == .zoomIn ? 1.5 : 1 / 1.5)).clamped(1, 8); shift = kept(shift, g.size, zoom) }
             } else { ProgressView().frame(width: g.size.width, height: g.size.height) }
         }

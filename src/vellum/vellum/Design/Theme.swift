@@ -1,9 +1,16 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// Colours taken from drawing materials: warm paper, graphite, and the three chalks.
 enum Theme {
     static let paper = Color("Paper")
     static let ink = Color("Ink")
+    /// For text of less weight. Dark enough to read on paper and on glass, unlike the system's secondary grey.
+    static let quiet = Color("Ink").opacity(0.74)
     /// A sheet lying on the paper-coloured background.
     static let card = Color("Ink").opacity(0.035)
     static let sanguine = Color("Sanguine")
@@ -18,6 +25,21 @@ extension Font {
     static let studioTitle = Font.system(.largeTitle, design: .serif, weight: .semibold)
     static let studioSection = Font.system(.title2, design: .serif, weight: .semibold)
     static let cardTitle = Font.system(.title3, design: .serif, weight: .semibold)
+}
+
+/// Animates a change, unless the person asked the system for less motion.
+@MainActor func gently(_ animation: Animation = .snappy, _ change: () -> Void) {
+    #if os(macOS)
+    let isReduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    #else
+    let isReduced = UIAccessibility.isReduceMotionEnabled
+    #endif
+    withAnimation(isReduced ? nil : animation, change)
+}
+
+extension View {
+    /// Never cuts text off to fit: it takes the lines that it needs.
+    func wraps() -> some View { fixedSize(horizontal: false, vertical: true) }
 }
 
 /// A labelled slider with its value, used in every panel.
@@ -41,7 +63,7 @@ struct ValueSlider: View {
             HStack {
                 Text(title)
                 Spacer()
-                Text(text).monospacedDigit().foregroundStyle(.secondary)
+                Text(text).monospacedDigit().foregroundStyle(Theme.quiet)
             }
             .font(.subheadline)
             Slider(value: position, in: bounds, onEditingChanged: onEditing) { Text(title) }

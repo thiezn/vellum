@@ -18,6 +18,10 @@ final class RenderDriver: NSObject, MTKViewDelegate {
     /// Resolution while moving, as a fraction of the screen's. Follows the measured speed of the GPU.
     private var movingScale: Double
     private var wasMoving = false
+    /// Frames that the GPU has not finished. More work behind a slow frame would only make the app wait.
+    private var underWay = 0
+    /// Leaves the GPU to others once the picture is presentable.
+    var isResting = false { didSet { if isResting != oldValue { wake() } } }
     private var stillSamplesPerFrame = 1
     private let targetSeconds = 0.011
     private static let enough = 768
@@ -46,11 +50,12 @@ final class RenderDriver: NSObject, MTKViewDelegate {
         guard size.width >= 8, size.height >= 8 else { return }
         do {
             let isMoving = ContinuousClock.now - lastChange < .milliseconds(140)
+            guard underWay < (isMoving ? 2 : 1) else { return }
             // The first picture is a good one at once; later changes are followed coarsely and refined when they stop.
             if let pending { try renderer.update(pending, isDraft: isMoving && renderer.spec != nil); self.pending = nil }
             else if !isMoving, renderer.isDraft, let spec = renderer.spec { try renderer.update(spec) }
             guard renderer.spec != nil else { return }
-            if !isMoving && !wasMoving && renderer.samples >= Self.enough {
+            if !isMoving && !wasMoving && renderer.samples >= (isResting ? 24 : Self.enough) {
                 // Nothing left to improve. One last frame shows changes of selection.
                 try present(view, pass: nil, isMoving: false)
                 view.isPaused = true
@@ -68,7 +73,20 @@ final class RenderDriver: NSObject, MTKViewDelegate {
 
     private func present(_ view: MTKView, pass: SceneRenderer.Pass?, isMoving: Bool) throws {
         guard let commands = renderer.queue.makeCommandBuffer() else { return }
-        if let pass { try renderer.encodeTrace(pass, into: commands) }
+        if let pass {
+            // A slow frame goes to the GPU in pieces, so that the rest of the screen stays smooth.
+            let before = isMoving ? [] : (0..<bands).compactMap { _ in renderer.queue.makeCommandBuffer() }
+            try renderer.encodeTrace(pass, into: commands, before: before)
+            for c in before {
+                c.addCompletedHandler { [weak self] c in let s = c.gpuEndTime - c.gpuStartTime; Task { @MainActor in self?.earlier += s } }
+                c.commit()
+            }
+            underWay += 1
+            commands.addCompletedHandler { [weak self] c in
+                let seconds = c.gpuEndTime - c.gpuStartTime
+                Task { @MainActor in self?.finished(seconds, isMoving: isMoving) }
+            }
+        }
         guard let d = view.currentRenderPassDescriptor, let drawable = view.currentDrawable, let e = commands.makeRenderCommandEncoder(descriptor: d) else {
             commands.commit()
             return
@@ -76,13 +94,21 @@ final class RenderDriver: NSObject, MTKViewDelegate {
         renderer.encodeDisplay(into: e, selection: selection, accent: accent, lineWidth: Double(view.drawableSize.height) / 400, values: values)
         e.endEncoding()
         commands.present(drawable)
-        if pass != nil {
-            commands.addCompletedHandler { [weak self] c in
-                let seconds = c.gpuEndTime - c.gpuStartTime
-                Task { @MainActor in self?.adapt(seconds, isMoving: isMoving) }
-            }
-        }
         commands.commit()
+    }
+
+    /// Extra pieces for a still frame, and the time that its earlier pieces took.
+    private var bands = 3
+    private var earlier = 0.0
+
+    private func finished(_ seconds: Double, isMoving: Bool) {
+        underWay -= 1
+        if !isMoving {
+            // Pieces of about 8 milliseconds.
+            bands = Int(((earlier + seconds) / 0.008).rounded()).clamped(0, 11)
+        }
+        adapt(earlier + seconds, isMoving: isMoving)
+        earlier = 0
     }
 
     private func adapt(_ seconds: Double, isMoving: Bool) {
@@ -103,13 +129,15 @@ public struct SceneView {
     var selection: Int?
     var accent: Color
     var values: ValueGroups?
+    var isResting: Bool
     var onError: (any Error) -> Void
 
-    public init(_ spec: SceneSpec, selection: Int? = nil, accent: Color = .accentColor, values: ValueGroups? = nil, onError: @escaping (any Error) -> Void = { _ in }) {
+    public init(_ spec: SceneSpec, selection: Int? = nil, accent: Color = .accentColor, values: ValueGroups? = nil, isResting: Bool = false, onError: @escaping (any Error) -> Void = { _ in }) {
         self.spec = spec
         self.selection = selection
         self.accent = accent
         self.values = values
+        self.isResting = isResting
         self.onError = onError
     }
 
@@ -144,6 +172,7 @@ public struct SceneView {
         context.driver?.show(spec)
         context.driver?.selection = selection
         context.driver?.values = values
+        context.driver?.isResting = isResting
     }
 }
 

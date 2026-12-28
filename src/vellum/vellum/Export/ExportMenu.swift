@@ -73,8 +73,8 @@ struct ExportMenu: View {
         .alert("This could not be exported", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) { Button("OK") {} } message: { Text(problem ?? "") }
         #else
         Menu("Export", systemImage: "square.and.arrow.up") {
-            ShareLink(item: GuideFile(subject: subject), preview: SharePreview("\(subject.title), construction guide", image: Image(systemName: "doc.richtext"))) { Label("Construction guide (PDF)", systemImage: "doc.richtext") }
-            ShareLink(item: ModelFile(subject: subject), preview: SharePreview("\(subject.title), 3D scene", image: Image(systemName: "cube"))) { Label("3D scene (USDZ)", systemImage: "cube") }
+            ShareLink(item: GuideFile(subject: subject), preview: SharePreview("\(subject.title), construction guide")) { Label("Construction guide (PDF)", systemImage: "doc.richtext") }
+            ShareLink(item: ModelFile(subject: subject), preview: SharePreview("\(subject.title), 3D scene")) { Label("3D scene (USDZ)", systemImage: "cube") }
         }
         #endif
     }

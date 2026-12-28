@@ -203,7 +203,7 @@ struct DrillView: View {
                     .monospacedDigit()
                     .foregroundStyle(left > 0 ? Theme.ink : Theme.sanguine)
             }
-            Text("\(set.done + 1) of \(set.goal)").foregroundStyle(.secondary)
+            Text("\(set.done + 1) of \(set.goal)").foregroundStyle(Theme.quiet)
             Spacer(minLength: 0)
             Button("Stop") { model.endSet() }.buttonStyle(.glass)
             Button(set.done + 1 >= set.goal ? "Finish" : "Next") { model.nextInSet() }.buttonStyle(.glassProminent).keyboardShortcut(.return, modifiers: [])
@@ -219,13 +219,13 @@ struct DrillView: View {
         return VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(drill.goal).font(.cardTitle)
-                Text(Course.concept(drill.conceptID).map { "\($0.title), level \(drill.level)" } ?? "Combined exercise").font(.caption).foregroundStyle(.secondary)
+                Text(Course.concept(drill.conceptID).map { "\($0.title), level \(drill.level)" } ?? "Combined exercise").font(.caption).foregroundStyle(Theme.quiet)
             }
             Text(drill.task).fixedSize(horizontal: false, vertical: true)
-            if model.hasFigure { Label("Tap a part of the figure for its name.", systemImage: "hand.tap").font(.footnote).foregroundStyle(.secondary) }
+            if model.hasFigure { Label("Tap a part of the figure for its name.", systemImage: "hand.tap").font(.footnote).foregroundStyle(Theme.quiet) }
             if model.mode == .check {
                 Text("Hold your drawing beside the screen. Compare the envelope first, then angles, then the smaller parts. Look for one thing that works and one thing to change in the next drawing.")
-                    .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.subheadline).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
             }
             if model.mode == .steps {
                 VStack(alignment: .leading, spacing: 4) {
@@ -319,16 +319,16 @@ private struct Verdict: View {
     var body: some View {
         VStack(spacing: 20) {
             Text(count == 1 ? "One drawing done" : "\(count) drawings done").font(.studioTitle)
-            Text("\(drill.title), \(Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2)))").foregroundStyle(.secondary)
+            Text("\(drill.title), \(Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2)))").foregroundStyle(Theme.quiet)
             Text("How did it feel?").font(.headline)
             HStack(spacing: 12) {
                 ForEach(Feeling.allCases, id: \.self) { f in
                     Button(f.title) { choose(f, photographs) }.buttonStyle(.glass).controlSize(.large)
                 }
             }
-            Text("Hard brings this drill back soon. The others open the next step.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text("Hard brings this drill back soon. The others open the next step.").font(.footnote).foregroundStyle(Theme.quiet).multilineTextAlignment(.center)
             Toggle(count == 1 ? "Then photograph it for my journal" : "Then photograph them for my journal", isOn: $photographs).frame(maxWidth: 330)
-            Button("Do not record", role: .cancel) { dismiss() }.buttonStyle(.plain).foregroundStyle(.secondary).font(.subheadline)
+            Button("Do not record", role: .cancel) { dismiss() }.buttonStyle(.plain).foregroundStyle(Theme.quiet).font(.subheadline)
         }
         .padding(28)
         .frame(maxWidth: .infinity)

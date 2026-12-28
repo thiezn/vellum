@@ -51,7 +51,7 @@ A new session can resume from this file plus `PROGRESS.md`. The full brief is su
 - **M6 AR overlay.** Page-corner tracking, printed or drawn marks, manual four-corner fallback, stage stepping. iPhone and iPad only.
 - **M7 Feedback.** Align photo to plate, measure convergence, proportion, angle, value; the on-device model only phrases. One strength, at most two fixes, states low confidence.
 - **M8 Drapery and export.** GPU cloth that settles and freezes; PDF guide; RealityKit-compatible scene. Done.
-- **M9 Polish.** Accessibility, performance, empty and error states, icon, pass against the brief.
+- **M9 Polish.** Accessibility, performance, empty and error states, icon, pass against the brief. Done.
 
 ## Core AI (checked against the SDK 27 docs)
-Core AI runs bundled `.aimodel` files on device (`AIModel`, `AIModelAsset`), converted from PyTorch. It ships no ready-made models, so it only helps if we bring one. Vision covers page detection and Foundation Models covers phrasing, so neither needs it. Revisit in M7 if a learned line-segment detector proves necessary.
+Core AI runs bundled `.aimodel` files on device (`AIModel`, `AIModelAsset`), converted from PyTorch. It ships no ready-made models, so it only helps if we bring one. Vision covers page detection and Foundation Models covers phrasing, so neither needs it. M7 did not need a learned line detector either: measuring against the known exercise was enough. Core AI is therefore not used.
