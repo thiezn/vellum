@@ -65,6 +65,8 @@ struct CalloutLabels: View {
     let frame: PlateFrame
     /// The part of the canvas that no control covers.
     let free: CGRect
+    /// The ones to show now. The others keep their room, so that nothing moves when they come.
+    var shown: Set<Int>?
     @State private var open: Int?
     @State private var sizes: [String: CGSize] = [:]
 
@@ -75,7 +77,7 @@ struct CalloutLabels: View {
         let places = LabelLayout.place(anchors, sizes: tags, around: middle, in: V2(free.minX + 8, free.minY), V2(free.maxX - 8, free.maxY), reach: 30)
         ZStack(alignment: .topLeading) {
             Canvas { context, _ in
-                for i in callouts.indices {
+                for i in callouts.indices where shown?.contains(i) ?? true {
                     let a = CGPoint(x: anchors[i].x, y: anchors[i].y), b = CGPoint(x: places[i].x, y: places[i].y)
                     let line = Path { $0.move(to: a); $0.addLine(to: b) }
                     context.stroke(line, with: .color(.white.opacity(0.8)), lineWidth: 3)
@@ -106,6 +108,10 @@ struct CalloutLabels: View {
                     .presentationCompactAdaptation(.popover)
                 }
                 .accessibilityHint(m.detail)
+                .opacity(shown?.contains(i) ?? true ? 1 : 0)
+                .allowsHitTesting(shown?.contains(i) ?? true)
+                .accessibilityHidden(!(shown?.contains(i) ?? true))
+                .animation(.easeOut(duration: 0.2), value: shown)
                 .position(x: places[i].x, y: places[i].y)
             }
         }

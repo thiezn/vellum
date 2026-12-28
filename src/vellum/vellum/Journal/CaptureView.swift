@@ -22,7 +22,13 @@ struct CaptureView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
 
-    init(_ subjects: [CaptureSubject]) { _model = State(initialValue: CaptureModel(subjects)) }
+    /// Called for every drawing that is kept.
+    private let onKept: () -> Void
+
+    init(_ subjects: [CaptureSubject], onKept: @escaping () -> Void = {}) {
+        _model = State(initialValue: CaptureModel(subjects))
+        self.onKept = onKept
+    }
 
     var body: some View {
         NavigationStack {
@@ -44,6 +50,7 @@ struct CaptureView: View {
         }
         .tint(Theme.sanguine)
         .interactiveDismissDisabled(model.step != .source)
+        .onChange(of: model.keptCount) { onKept() }
         #if os(macOS)
         .frame(minWidth: 640, idealWidth: 780, minHeight: 560, idealHeight: 720)
         #endif

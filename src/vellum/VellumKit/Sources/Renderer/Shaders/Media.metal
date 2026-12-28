@@ -5,6 +5,7 @@ struct MediumUniforms {
     float4 mark;        // grain, 1 / grain size, softness, density
     float4 response;    // width from pressure, tone from pressure, wobble, progress 0...1
     float4 view;        // aspect, pixels per plate height, width scale, 0
+    float4 window;      // the part of the plate that is shown: origin, size
     float4 nib;         // xy direction of the edge, how flat it is, pooling
 };
 
@@ -37,7 +38,7 @@ vertex MarkOut markVertex(uint i [[vertex_id]], device const MarkVertex *v [[buf
     float2 p = a.place.xy + a.place.zw * a.mark.x * reach / m.view.y;
     MarkOut o;
     o.plate = p;
-    o.position = float4(p.x / m.view.x * 2 - 1, 1 - p.y * 2, 0, 1);
+    o.position = float4((p.x - m.window.x) / m.window.z * 2 - 1, 1 - (p.y - m.window.y) / m.window.w * 2, 0, 1);
     o.side = a.mark.x * reach;
     o.halfPixels = halfPixels;
     o.pressure = a.mark.z;
@@ -57,7 +58,7 @@ static float tooth(texture2d<float> paper, float2 plate, float frequency) {
 }
 
 fragment float4 markFragment(MarkOut in [[stage_in]], constant MediumUniforms &m [[buffer(1)]], texture2d<float> paper [[texture(0)]]) {
-    if (in.time > m.response.w) discard_fragment();
+    if (in.time > m.response.w || in.tone <= 0) discard_fragment();
     float across = abs(in.side) / in.halfPixels;
     float hard = saturate(in.halfPixels + 0.5f - abs(in.side));
     float soft = exp(-2.2f * across * across) * hard;
@@ -87,7 +88,7 @@ vertex PaperOut paperVertex(uint i [[vertex_id]]) {
 
 // Warm paper with light raking across its surface.
 fragment float4 paperFragment(PaperOut in [[stage_in]], constant MediumUniforms &m [[buffer(1)]], texture2d<float> paper [[texture(0)]]) {
-    float2 plate = float2(in.uv.x * m.view.x, in.uv.y);
+    float2 plate = m.window.xy + in.uv * m.window.zw;
     float e = 0.8f / m.mark.y;
     float slope = tooth(paper, plate + e, m.mark.y) - tooth(paper, plate - e, m.mark.y);
     return float4(m.ink.rgb * (1 + slope * 0.028f), 1);

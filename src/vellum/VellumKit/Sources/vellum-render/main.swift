@@ -422,8 +422,10 @@ case "drill":
         guard let d = Course.drill(id) else { print("no drill \(id)"); continue }
         let s = Generator.scene(d, seed: seed), check = Check(s, d), b = StageBuilder(s)
         if check.cost > 0 { print("\(id): \(check.problems)") }
+        save(try await SceneRenderer().image(of: s, width: Int(480 * s.camera.frame.aspect), height: 480, samples: 48), "drill-\(id)-\(seed)-shaded")
         var ghost: [Stroke] = []
         for (i, stage) in b.stages(d.stages).enumerated() {
+            print(stage.title, stage.beats(Dictionary(uniqueKeysWithValues: s.forms.map { ($0.id, $0.name) })).map { "\(($0.at * 100).rounded() / 100) \($0.title)" })
             save(PlateRenderer.image(ghost.map { var g = $0; g.strength *= 0.35; return g } + stage.strokes, aspect: s.camera.frame.aspect, height: 600, callouts: stage.callouts), "drill-\(id)-\(i)")
             if d.stages[i].staysOnSheet { ghost += stage.strokes }
         }

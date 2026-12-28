@@ -10,13 +10,16 @@ public struct DrawingView {
     let medium: Medium
     let aspect: Double
     let showsPaper: Bool
+    /// The part of the plate that the view shows, in plate heights. All of it when nil.
+    let window: CGRect?
     var onError: (any Error) -> Void
 
-    public init(_ layers: [DrawingLayer], medium: Medium, aspect: Double, showsPaper: Bool = true, onError: @escaping (any Error) -> Void = { _ in }) {
+    public init(_ layers: [DrawingLayer], medium: Medium, aspect: Double, showsPaper: Bool = true, window: CGRect? = nil, onError: @escaping (any Error) -> Void = { _ in }) {
         self.layers = layers
         self.medium = medium
         self.aspect = aspect
         self.showsPaper = showsPaper
+        self.window = window
         self.onError = onError
     }
 
@@ -29,7 +32,7 @@ public struct DrawingView {
             guard let renderer, let shown, view.drawableSize.height >= 8, let commands = renderer.queue.makeCommandBuffer(),
                   let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable, let e = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
             do {
-                try renderer.encode(shown.layers, medium: shown.medium, aspect: shown.aspect, pixelHeight: view.drawableSize.height, showsPaper: shown.showsPaper, into: e)
+                try renderer.encode(shown.layers, medium: shown.medium, aspect: shown.aspect, window: shown.window, pixelHeight: view.drawableSize.height, showsPaper: shown.showsPaper, into: e)
             } catch { shown.onError(error) }
             e.endEncoding()
             commands.present(drawable)
@@ -61,7 +64,7 @@ public struct DrawingView {
     }
 
     private func isSame(as o: DrawingView?) -> Bool {
-        o.map { $0.layers == layers && $0.medium == medium && $0.aspect == aspect && $0.showsPaper == showsPaper } ?? false
+        o.map { $0.layers == layers && $0.medium == medium && $0.aspect == aspect && $0.showsPaper == showsPaper && $0.window == window } ?? false
     }
 }
 

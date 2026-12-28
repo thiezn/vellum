@@ -46,6 +46,12 @@ public struct Progress: Sendable {
         return nil
     }
 
+    /// Where to go when a drill is done: the next level of its concept, then the next concept of its topic, then whatever has waited longest.
+    public func after(_ d: Drill, now: Date = .now) -> Drill {
+        let options = [Course.concept(d.conceptID).flatMap(next(in:)), Course.topic(d.topicID).flatMap(next(in:)), suggestion(now: now).drill] + Course.topics.map(next(in:)) + Course.combined
+        return options.compactMap(\.self).first { $0.id != d.id } ?? d
+    }
+
     public struct Suggestion: Hashable, Sendable {
         public var drill: Drill
         public var reason: String

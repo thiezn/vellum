@@ -127,7 +127,7 @@ func separation(_ a: [V2], _ b: [V2]) -> Double {
 
 extension Drill {
     /// Whether any stage draws light, so that shadows need room on the sheet.
-    var showsShadows: Bool { !Set(stages).isDisjoint(with: [.shadowPlot, .shadowShapes, .masses, .planes, .fullValue, .zones, .edges, .colours, .focus, .balance]) }
+    public var showsShadows: Bool { !Set(stages).isDisjoint(with: [.shadowPlot, .shadowShapes, .masses, .planes, .fullValue, .zones, .edges, .colours, .focus, .balance]) }
 }
 
 extension Setup {
@@ -177,7 +177,7 @@ private struct Draft {
         s.camera.distortion = rng.value(l.distortion)
         s.camera.frame.aspect = rng.pick(l.aspects)
         s.environment.ground = l.ground
-        s.environment.ambientLux = l.ambient
+        s.environment.ambientLux = drill.showsShadows ? l.ambient : max(l.ambient, 9)
         // Direction from the group to the eye. Frontal views look straight along -Z.
         var azimuth = 0.0
         let time = l.hours.map { SunTime(hour: rng.value($0), dayOfYear: rng.integer(80...265)) }
@@ -322,9 +322,25 @@ private struct Draft {
 
     private mutating func boards() {
         let n = rng.integer(l.forms), yaw = rng.value(l.turn) * (rng.chance(0.5) ? 1 : -1), q = Transform.yaw(yaw)
-        for i in 0..<n {
-            let w = rng.value(0.1...0.2)
-            add("Board", .box(size: V3(w, 0.03, rng.value(1.3...1.7))), q.act(V3((Double(i) - Double(n - 1) / 2) * 0.27, 0.015, rng.value(-0.1...0.1))), q)
+        /// Boards side by side from `x`, starting around `z`. Returns where the next one could start.
+        func row(_ count: Int, x: Double, length: ClosedRange<Double>, slide: Double, across: Bool, z: Double) -> Double {
+            var at = x
+            let isEven = rng.chance(0.35), width = rng.value(0.08...0.22), gap = rng.value(0.06...0.14), step = rng.value(-slide...slide)
+            for i in 0..<count {
+                let w = isEven ? width : rng.value(0.07...0.26), long = rng.value(length)
+                let along = z + (isEven ? step * (Double(i) - Double(count - 1) / 2) : rng.value(-slide...slide)), middle = at + w / 2
+                let place = across ? V3(along + long / 2, 0.012, middle) : V3(middle, 0.012, along)
+                add("Board \(forms.count + 1)", .box(size: across ? V3(long, 0.024, w) : V3(w, 0.024, long)), q.act(place), q)
+                at += w + (isEven ? gap : rng.value(0.05...0.18))
+            }
+            return at
+        }
+        // Two sets at a right angle would have two far points, so in perspective all boards run one way.
+        if l.isOrthographic, n > 4, rng.chance(0.5) {
+            let first = rng.integer(2...(n - 2)), end = row(first, x: 0, length: 1.1...1.5, slide: 0.08, across: false, z: 0)
+            _ = row(n - first, x: rng.value(-0.6 ... -0.3), length: 0.7...1.3, slide: 0.06, across: true, z: end + 0.08)
+        } else {
+            _ = row(n, x: 0, length: rng.chance(0.4) ? 0.7...1.7 : 1.25...1.65, slide: rng.value(0.04...0.32), across: false, z: 0)
         }
     }
 
@@ -519,10 +535,13 @@ private struct Draft {
             if i == 0 { lastSide = sin(side - azimuth.radians) }
             var d = reach * 4.6, middle = V3(0, reach * 0.2, 0)
             if case .room = drill.setup { d = 1.9; middle = V3(0.2, 0.6, -1) } else if case .street = drill.setup { d = 40 }
+            // A drill in lines gets light like that of an overcast sky, so that no shadow asks to be drawn: a very large
+            // lamp, far enough behind the viewer to stay out of the picture.
+            if !drill.showsShadows { d *= 3 }
             let at = middle + V3(cos(up) * sin(side), sin(up), cos(up) * cos(side)) * d
             // Lit to the same level whatever its distance; a second light is weaker, so that one still leads.
-            let lumens = 16 * 4 * Double.pi * d * d * (i == 0 ? 1 : 0.4)
-            s.lights.append(LightSpec(id: i + 1, name: i == 0 ? "Lamp" : "Second lamp", kind: .lamp(position: at, radius: d * rng.value(l.lampSize), lumens: lumens), kelvin: (i == 0 ? rng.value(l.kelvin) : l.lights > 1 ? 7000 : 4000).rounded()))
+            let lumens = 16 * 4 * Double.pi * d * d * (i == 0 ? 1 : 0.4) * (drill.showsShadows ? 1 : 0.8), size = rng.value(l.lampSize)
+            s.lights.append(LightSpec(id: i + 1, name: i == 0 ? "Lamp" : "Second lamp", kind: .lamp(position: at, radius: d * (drill.showsShadows ? size : 0.34), lumens: lumens), kelvin: (i == 0 ? rng.value(l.kelvin) : l.lights > 1 ? 7000 : 4000).rounded()))
         }
     }
     private var lastSide = 1.0

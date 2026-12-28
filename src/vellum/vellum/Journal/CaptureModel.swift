@@ -43,6 +43,7 @@ struct PictureFile: Transferable {
     private(set) var isBusy = false
     /// The entry that was just made, to give feedback on.
     private(set) var kept: JournalEntry?
+    private(set) var keptCount = 0
     private(set) var page: CGImage?
     var problem: String?
 
@@ -125,7 +126,6 @@ struct PictureFile: Transferable {
     // MARK: Keeping
 
     /// Adds the page to the journal. True when there is nothing left to photograph.
-    /// Keeps the page. True when nothing is left to do.
     func keep(in context: ModelContext) async -> Bool {
         guard let page, let photo else { return false }
         isBusy = true
@@ -138,6 +138,7 @@ struct PictureFile: Transferable {
         entry.longitude = spot?.y
         context.insert(entry)
         do { try context.save() } catch { context.delete(entry); problem = "The page could not be saved. \(error.localizedDescription)"; return false }
+        keptCount += 1
         if subjects.count == 1, entry.scene != nil { kept = entry; step = .feedback; return false }
         return skip()
     }

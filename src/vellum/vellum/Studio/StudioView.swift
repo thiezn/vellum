@@ -74,6 +74,7 @@ struct StudioView: View {
             .onChange(of: entries.count) { _, n in if n == 11, UserDefaults.standard.string(forKey: "open") == "entry", let e = entries.first(where: { !$0.note.isEmpty }) { path = [.entry(e)] } }
             #endif
         }
+        .environment(\.navigator, Navigator(home: { path = [] }, replace: { r in path = Array(path.dropLast()) + [r] }))
     }
 
     // MARK: What to draw next

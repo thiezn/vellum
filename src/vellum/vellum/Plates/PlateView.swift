@@ -13,6 +13,7 @@ struct PlateView: View {
     @State private var showsShading = false
     @State private var showsTone = true
     @ChosenMarks private var marks
+    @State private var zoom = Zoom()
     @State private var showsOutline = true
     @State private var showsConstruction = false
     @State private var layers: (outline: [Stroke], construction: [Stroke], tone: [Stroke], lights: [Stroke]) = ([], [], [], [])
@@ -62,24 +63,18 @@ struct PlateView: View {
 
     private func content(_ scene: SceneSpec) -> some View {
         VStack(spacing: 16) {
-            GeometryReader { g in
-                let aspect = scene.camera.frame.aspect, height = min(g.size.height, g.size.width / aspect)
-                let frame = PlateFrame(rect: CGRect(x: 0, y: 0, width: height * aspect, height: height))
-                ZStack {
-                    Theme.paper
+            let aspect = scene.camera.frame.aspect
+            ZoomStage(aspect: aspect, zoom: zoom) { frame, seen in
+                ZStack(alignment: .topLeading) {
                     if showsShading, let shaded {
-                        Image(shaded, scale: 1, label: Text("Shaded scene")).resizable().opacity(showsOutline || showsConstruction || showsTone ? 0.55 : 1)
+                        Image(shaded, scale: 1, label: Text("Shaded scene")).resizable().opacity(showsOutline || showsConstruction || showsTone ? 0.55 : 1).placed(over: frame)
                     }
-                    DrawingView([DrawingLayer(layers.lights, opacity: showsTone && marks.medium.lights != nil ? 1 : 0, tint: marks.medium.lights), DrawingLayer(layers.tone, opacity: showsTone ? 1 : 0), DrawingLayer(layers.outline, opacity: showsOutline ? 1 : 0)], medium: marks.medium, aspect: aspect, showsPaper: !showsShading || shaded == nil) { problem = $0.localizedDescription }
+                    DrawingView([DrawingLayer(layers.lights, opacity: showsTone && marks.medium.lights != nil ? 1 : 0, tint: marks.medium.lights), DrawingLayer(layers.tone, opacity: showsTone ? 1 : 0), DrawingLayer(layers.outline, opacity: showsOutline ? 1 : 0)], medium: marks.medium, aspect: aspect, showsPaper: !showsShading || shaded == nil, window: seen) { problem = $0.localizedDescription }
+                        .placed(seen, in: frame)
                     if showsConstruction { StrokeCanvas(strokes: layers.construction, frame: frame, ink: Theme.bluePencil, scale: 1.7) }
                 }
-                .frame(width: height * aspect, height: height)
-                .clipShape(.rect(cornerRadius: 4))
-                // A plate is a sheet of paper: it stays light in dark mode.
-                .environment(\.colorScheme, .light)
-                .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            } labels: { _ in }
+            .overlay(alignment: .bottomLeading) { ZoomMenu(zoom: zoom).padding(8).environment(\.colorScheme, .light) }
             if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.quiet) }
             MarksMenu(medium: $marks.medium, hatch: $marks.hatch, showsHatch: showsTone)
             HStack {

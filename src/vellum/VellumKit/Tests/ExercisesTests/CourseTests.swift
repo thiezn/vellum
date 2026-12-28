@@ -39,6 +39,29 @@ struct CourseTests {
         }
     }
 
+    /// Boards differ in number, length and spacing, some in direction, and never lie through each other.
+    @Test func boardsAreNeverTheSameExercise() throws {
+        let d = try #require(Course.drill("form.lines.1")), all = (UInt64(1)...40).map { Generator.scene(d, seed: $0) }
+        #expect(Set(all.map(\.forms.count)).count >= 4)
+        #expect(all.contains { s in Set(s.forms.map { $0.shape.size.x > $0.shape.size.z }).count == 2 })
+        for s in all {
+            #expect(!d.showsShadows)
+            for (i, a) in s.forms.enumerated() { for b in s.forms.dropFirst(i + 1) {
+                let q = a.transform.inversePoint(b.transform.position), room = (a.shape.size + b.shape.size) / 2
+                #expect(abs(q.x) > room.x || abs(q.z) > room.z, "seed \(s.seed): \(a.name) and \(b.name)")
+            } }
+            // The lamp is never in the picture.
+            if case .lamp(let at, let r, _)? = s.lights.first?.kind { #expect(distance(at, s.camera.position) > r) }
+        }
+    }
+
+    @Test func somethingAlwaysComesAfter() throws {
+        let first = try #require(Course.drill("form.lines.1"))
+        let done = Progress([Practised(drillID: first.id, date: .now, feeling: .right)])
+        #expect(done.after(first).id == "form.lines.2")
+        for d in Course.drills.prefix(30) { #expect(Progress(Course.drills.map { Practised(drillID: $0.id, date: .now, feeling: .easy) }).after(d).id != d.id) }
+    }
+
     @Test(arguments: Course.drills) func seedsAreReproducibleAndVaried(_ d: Drill) throws {
         let a = Generator.scene(d, seed: 7), b = Generator.scene(d, seed: 7), other = Generator.scene(d, seed: 8)
         #expect(a == b)

@@ -5,21 +5,22 @@ import Renderer
 import Geometry
 import SceneCore
 import StageEngine
-import SwiftData
 import SwiftUI
 
-/// An exercise: look at the subject, follow the steps, check the result.
+/// An exercise: look at the subject, follow the steps, compare with the result.
 struct DrillView: View {
     @State private var model: DrillModel
-    @State private var medium = Medium.pencil
+    @State private var zoom = Zoom()
+    @ChosenMarks private var marks
+    @AppStorage("drillShowsText") private var showsText = true
     @State private var showsNames = true
+    @State private var showsForms = false
     @State private var overlay: OverlaySubject?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     #endif
     /// Drawings waiting to be photographed.
     @State private var capture: [CaptureSubject] = []
-    @Environment(\.modelContext) private var context
     /// Text beside the sheet on a wide screen, below it on a tall one.
     @State private var isWide = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -29,10 +30,10 @@ struct DrillView: View {
         #if DEBUG
         let d = UserDefaults.standard
         if let mode = d.string(forKey: "mode").flatMap(DrillModel.Mode.init) { m.mode = mode }
+        if let look = d.string(forKey: "look").flatMap(DrillModel.Look.init) { m.look = look }
         if d.object(forKey: "stage") != nil { m.place = d.double(forKey: "stage") }
         if d.bool(forKey: "set") { m.startSet() }
         if d.bool(forKey: "finish") { m.finish() }
-        if d.object(forKey: "tapX") != nil { m.inspect(at: V2(d.double(forKey: "tapX"), d.double(forKey: "tapY"))) }
         #endif
         _model = State(initialValue: m)
     }
@@ -41,16 +42,19 @@ struct DrillView: View {
         Group {
             if !isWide {
                 VStack(spacing: 0) {
-                    sheet.aspectRatio(max(model.scene.camera.frame.aspect, 0.9), contentMode: .fit).padding(.horizontal, 12).padding(.top, 8)
+                    sheet.aspectRatio(max(model.scene.camera.frame.aspect, 0.9), contentMode: .fit).padding(.horizontal, 12).padding(.top, 8).layoutPriority(1)
                     controls.padding(.top, 10)
                     ScrollView { text.padding(20).frame(maxWidth: .infinity, alignment: .leading) }
                 }
             } else {
                 HStack(spacing: 0) {
-                    VStack(spacing: 14) { sheet; controls }.padding(24)
-                    ScrollView { text.padding(24).frame(maxWidth: .infinity, alignment: .leading) }
-                        .frame(width: 330)
-                        .background(Theme.ink.opacity(0.03))
+                    VStack(spacing: 10) { sheet; controls }.padding(.horizontal, 16).padding(.vertical, 12)
+                    if showsText {
+                        ScrollView { text.padding(20).frame(maxWidth: .infinity, alignment: .leading) }
+                            .frame(width: 310)
+                            .background(Theme.ink.opacity(0.03))
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    }
                 }
             }
         }
@@ -64,135 +68,173 @@ struct DrillView: View {
         .toolbar { toolbar }
         .task(id: model.item) {
             #if DEBUG
-            if UserDefaults.standard.bool(forKey: "play") { model.play() }
-            if UserDefaults.standard.string(forKey: "overlayPhoto") != nil { overlay = onPaper }
-            if UserDefaults.standard.string(forKey: "capture") != nil { capture = subjects([model.item.seed]) }
+            let d = UserDefaults.standard
+            if d.bool(forKey: "play") { model.play() }
+            if d.string(forKey: "overlayPhoto") != nil { overlay = onPaper }
+            if d.string(forKey: "capture") != nil { capture = subjects([model.item.seed]) }
             #endif
-            await model.prepare()
+            await model.prepare(marks.hatch)
+            #if DEBUG
+            if d.object(forKey: "tapX") != nil { model.tap(V2(d.double(forKey: "tapX"), d.double(forKey: "tapY"))) }
+            #endif
         }
+        .task(id: marks.hatch) { await model.hatch(in: marks.hatch) }
         .onDisappear { model.stop() }
-        .sheet(isPresented: Binding { model.finished != nil } set: { if !$0 { model.finished = nil } }) {
-            if let f = model.finished { Verdict(drill: model.item.drill, seconds: f.seconds, count: f.seeds.count) { record(f, $0, photographs: $1) } }
-        }
         .paperOverlay($overlay)
-        .sheet(isPresented: Binding { !capture.isEmpty } set: { if !$0 { capture = [] } }) { CaptureView(capture) }
+        .modifier(AfterDrawing(item: model.item, finished: $model.finished, capture: $capture, subjects: subjects) { fresh in if fresh { model.vary() } else { model.again() } })
     }
 
     // MARK: Sheet
 
     private var sheet: some View {
-        GeometryReader { g in
-            let aspect = model.scene.camera.frame.aspect, height = min(g.size.height, g.size.width / aspect)
-            let frame = PlateFrame(rect: CGRect(x: 0, y: 0, width: height * aspect, height: height))
+        let isSteps = model.mode == .steps, aspect = model.scene.camera.frame.aspect
+        return ZoomStage(aspect: aspect, zoom: zoom, onTap: model.tap) { frame, seen in
+            // One lies over the other, so that a change is a fade and nothing moves.
             ZStack(alignment: .topLeading) {
-                Theme.paper
-                if model.mode != .steps, let shaded = model.shaded {
+                if let shaded = model.shaded {
                     Image(shaded, scale: 1, label: Text("The subject: \(model.scene.forms.map(\.name).formatted(.list(type: .and)))")).resizable()
-                        .opacity(model.mode == .check ? 0.45 : 1)
+                        .opacity(model.look == .construction ? 0.45 : 1)
+                        .overlay { if let mask = model.mask { Theme.paper.opacity(0.88).mask { Image(decorative: mask, scale: 1).resizable() }.transition(.opacity) } }
+                        .placed(over: frame)
                 }
-                if model.mode != .subject {
-                    DrawingView(layers, medium: medium, aspect: aspect, showsPaper: model.mode == .steps)
-                        .accessibilityElement()
-                        .accessibilityLabel(model.mode == .check ? "The drawing over the subject" : "Step \(model.index + 1), \(current?.title ?? "")")
+                if let h = model.hatched {
+                    let back = model.setBack, medium = marks.medium
+                    DrawingView([DrawingLayer(medium.lights == nil ? [] : h.lights.settingBack(back), tint: medium.lights), DrawingLayer(h.tone.settingBack(back)), DrawingLayer(h.lines.settingBack(back))], medium: medium, aspect: aspect, window: seen)
+                        .placed(seen, in: frame)
+                        .opacity(model.look == .hatched ? 1 : 0)
+                    DrawingView(construction, medium: medium.lights == nil ? medium : .pencil, aspect: aspect, showsPaper: false, window: seen)
+                        .placed(seen, in: frame)
+                        .opacity(model.look == .construction ? 1 : 0)
                 }
-                if showsNames, model.inspected == nil, model.mode == .steps, let s = current, model.fraction > 0.9, !s.callouts.isEmpty {
-                    CalloutLabels(callouts: s.callouts, frame: frame, free: frame.rect)
-                }
-                if (model.mode == .subject && model.shaded == nil) || (model.mode != .subject && model.stages.isEmpty) {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                DrawingView(isSteps ? layers : [], medium: marks.medium, aspect: aspect, window: seen)
+                    .accessibilityElement()
+                    .accessibilityLabel("Step \(model.index + 1), \(current?.title ?? "")")
+                    .placed(seen, in: frame)
+                    .opacity(isSteps ? 1 : 0)
             }
-            .frame(width: height * aspect, height: height)
-            .contentShape(.rect)
-            .gesture(SpatialTapGesture().onEnded { v in model.inspect(at: frame.plate(v.location)) }, isEnabled: model.hasFigure)
-            .overlay(alignment: .topLeading) {
-                if let i = model.inspected {
-                    let p = frame.view(i.place)
-                    Circle().stroke(.white, lineWidth: 3).stroke(Theme.sanguine, lineWidth: 1.8).frame(width: 14, height: 14).offset(x: p.x - 7, y: p.y - 7).allowsHitTesting(false).accessibilityHidden(true)
-                }
+            .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: model.mode)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: model.look)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: model.setBack)
+        } labels: { frame in
+            if showsNames, model.inspected == nil, isSteps, let s = current, !s.callouts.isEmpty, !model.named.isEmpty {
+                CalloutLabels(callouts: s.callouts, frame: frame, free: frame.rect, shown: model.named).id(model.index)
             }
-            .overlay(alignment: (model.inspected?.place.y ?? 0) > 0.5 ? .top : .bottom) {
-                if let a = model.inspected?.answer { PartCard(title: a.title, path: a.path, note: a.note) { model.inspect(at: nil) }.padding(10) }
+            if (isSteps && model.stages.isEmpty) || (!isSteps && model.shaded == nil) { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            if let i = model.inspected {
+                let p = frame.view(i.place)
+                Circle().stroke(.white, lineWidth: 3).stroke(Theme.sanguine, lineWidth: 1.8).frame(width: 14, height: 14).offset(x: p.x - 7, y: p.y - 7).allowsHitTesting(false).accessibilityHidden(true)
             }
-            .clipShape(.rect(cornerRadius: 4))
-            .environment(\.colorScheme, .light)
-            .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .overlay(alignment: (model.inspected?.place.y ?? 0) > 0.5 ? .top : .bottom) {
+            if let a = model.inspected?.answer { PartCard(title: a.title, path: a.path, note: a.note) { model.inspect(at: nil) }.padding(10).environment(\.colorScheme, .light) }
+        }
+        .overlay(alignment: .topTrailing) { if !isSteps { looks.padding(8).environment(\.colorScheme, .light).transition(.opacity) } }
+        .overlay(alignment: .bottomLeading) { ZoomMenu(zoom: zoom).padding(8).environment(\.colorScheme, .light) }
+        .overlay(alignment: .bottomTrailing) { if !model.separable.isEmpty { forms.padding(8) } }
         .overlay(alignment: .top) { if let problem = model.problem { Text(problem).font(.footnote).padding(8).background(Theme.paper, in: .rect(cornerRadius: 8)) } }
+    }
+
+    /// As it looks, in hatching, or with the construction over it.
+    private var looks: some View {
+        HStack(spacing: 2) {
+            ForEach(DrillModel.Look.allCases) { l in
+                let isOn = model.look == l
+                Button { model.look = l } label: {
+                    Image(systemName: l.symbol).font(.body).frame(width: 38, height: 32)
+                        .foregroundStyle(isOn ? Theme.paper : Theme.ink)
+                        .background { if isOn { Capsule().fill(Theme.ink) } }
+                        .contentShape(.capsule)
+                }
+                .buttonStyle(.plain)
+                .help(l.title)
+                .accessibilityLabel(l.title)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Theme.paper.opacity(0.92), in: .capsule)
+        .overlay { Capsule().stroke(Theme.ink.opacity(0.2)) }
+        .disabled(model.hatched == nil)
+    }
+
+    /// Which forms are shown in full. A tap on a form in the picture does the same.
+    private var forms: some View {
+        HStack(spacing: 6) {
+            if !model.setBack.isEmpty {
+                Button("Show all") { model.showAll() }.font(.footnote.weight(.semibold)).buttonStyle(.plain).padding(.leading, 12)
+            }
+            Button { showsForms = true } label: { Label(model.setBack.isEmpty ? "Forms" : "\(model.setBack.count) set back", systemImage: "square.on.circle").font(.footnote.weight(.medium)).padding(.horizontal, 10).frame(height: 32).contentShape(.capsule) }
+                .buttonStyle(.plain)
+                .help("Set forms back to study the others alone. You can also tap a form in the picture.")
+                .popover(isPresented: $showsForms) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Tap a form here or in the picture to set it back with its guide lines. Tap again to bring it forward.").font(.footnote).foregroundStyle(Theme.quiet).wraps()
+                        ScrollView {
+                            VStack(spacing: 6) {
+                                ForEach(model.separable) { f in
+                                    let isBack = model.setBack.contains(f.id)
+                                    HStack {
+                                        Button { model.toggle(f.id) } label: {
+                                            Label(f.name, systemImage: isBack ? "eye.slash" : "eye").foregroundStyle(isBack ? Theme.quiet : Theme.ink).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityValue(isBack ? "Set back" : "Shown")
+                                        Button("Only this") { model.showOnly(f.id) }.buttonStyle(.glass).controlSize(.small)
+                                    }
+                                }
+                            }
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .frame(maxHeight: 300)
+                        Button("Show all") { model.showAll() }.disabled(model.setBack.isEmpty)
+                    }
+                    .padding(16)
+                    .frame(width: 280)
+                    .presentationCompactAdaptation(.popover)
+                }
+        }
+        .foregroundStyle(Theme.ink)
+        .background(Theme.paper.opacity(0.92), in: .capsule)
+        .overlay { Capsule().stroke(Theme.ink.opacity(0.2)) }
+        .environment(\.colorScheme, .light)
     }
 
     private var current: Stage? { model.stages.indices.contains(model.index) ? model.stages[model.index] : nil }
 
+    /// Construction and outline together, to compare with the subject and with the own drawing.
+    private var construction: [DrawingLayer] {
+        let kinds = model.item.drill.stages
+        return model.stages.indices.filter { kinds[$0].staysOnSheet }.map { DrawingLayer(model.stages[$0].strokes.settingBack(model.setBack), opacity: kinds[$0] == .contour ? 1 : 0.8) }
+    }
+
     /// Earlier steps as a ghost, the current one as far as it is drawn.
     private var layers: [DrawingLayer] {
-        let kinds = model.item.drill.stages
+        let kinds = model.item.drill.stages, back = model.setBack
         guard !model.stages.isEmpty else { return [] }
-        if model.mode == .check {
-            // Construction and outline together, to compare with the subject and with the own drawing.
-            return model.stages.indices.filter { kinds[$0].staysOnSheet }.map { DrawingLayer(model.stages[$0].strokes, opacity: kinds[$0] == .contour ? 1 : 0.8) }
-        }
         let i = model.index
-        let ghosts = model.stages.indices.prefix(i).filter { kinds[$0].staysOnSheet }.map { DrawingLayer(model.stages[$0].strokes, opacity: kinds[$0] == .contour ? 0.9 : $0 == i - 1 ? 0.42 : 0.26) }
-        return (kinds[i] == .thumbnails || kinds[i] == .formats ? [] : ghosts) + [DrawingLayer(model.stages[i].strokes, progress: model.fraction)]
+        let ghosts = model.stages.indices.prefix(i).filter { kinds[$0].staysOnSheet }.map { DrawingLayer(model.stages[$0].strokes.settingBack(back), opacity: kinds[$0] == .contour ? 0.9 : $0 == i - 1 ? 0.42 : 0.26) }
+        return (kinds[i] == .thumbnails || kinds[i] == .formats ? [] : ghosts) + [DrawingLayer(model.stages[i].strokes.settingBack(back), progress: model.fraction)]
     }
 
     // MARK: Controls
 
+    /// Always the same height, so that the sheet above never changes its size.
     @ViewBuilder private var controls: some View {
-        VStack(spacing: 12) {
+        let picker = Picker("Show", selection: $model.mode) { ForEach(DrillModel.Mode.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden()
+        VStack(spacing: 10) {
             if let set = model.set { setBar(set) }
-            Picker("Show", selection: $model.mode) { ForEach(DrillModel.Mode.allCases) { Text($0.title).tag($0) } }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 360)
-            if model.mode == .steps { scrubber }
+            if isWide {
+                HStack(alignment: .bottom, spacing: 20) { picker.frame(width: 170).padding(.bottom, 3); StepScrubber(model: model, isNarrow: false) }
+            } else {
+                picker.frame(maxWidth: 360)
+                StepScrubber(model: model, isNarrow: true)
+            }
         }
         .padding(.horizontal, isWide ? 0 : 16)
         .onChange(of: model.mode) { _, mode in
             // Coming to the steps, begin to draw. With reduced motion, show the first step at once.
-            if mode != .steps { model.stop() } else if model.place == 0 { if reduceMotion { model.show(step: 0) } else { model.play() } }
+            if mode != .steps { model.stop() } else if model.place == 0, !model.isPlaying { if reduceMotion { model.show(step: 0) } else { model.play() } }
         }
-    }
-
-    private var scrubber: some View {
-        HStack(spacing: 12) {
-            Button("Previous step", systemImage: "chevron.left") { model.show(step: max(model.index - 1, 0)) }
-                .disabled(model.index == 0)
-                .keyboardShortcut(.leftArrow, modifiers: [])
-            Button(model.isPlaying ? "Pause" : "Draw", systemImage: model.isPlaying ? "pause.fill" : "play.fill") { if model.isPlaying { model.stop() } else { model.play() } }
-                .keyboardShortcut(.space, modifiers: [])
-            GeometryReader { g in
-                let n = Double(max(model.stages.count, 1)), w = g.size.width
-                HStack(spacing: 4) {
-                    ForEach(model.stages.indices, id: \.self) { i in
-                        let filled = (model.place - Double(i)).clamped(0, 1)
-                        Capsule().fill(Theme.ink.opacity(0.13))
-                            .overlay(alignment: .leading) { GeometryReader { c in Capsule().fill(Theme.sanguine).frame(width: max(c.size.width * filled, 0)) } }
-                            .clipShape(.capsule)
-                    }
-                }
-                .frame(height: 8)
-                .frame(maxHeight: .infinity)
-                .contentShape(.rect)
-                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                    model.stop()
-                    model.place = (Double(v.location.x / w) * n).clamped(0, n - 0.0001)
-                })
-            }
-            .frame(height: 32)
-            .accessibilityElement()
-            .accessibilityLabel("Steps")
-            .accessibilityValue("\(model.index + 1) of \(model.stages.count), \(current?.title ?? "")")
-            .accessibilityAdjustableAction { model.show(step: (model.index + ($0 == .increment ? 1 : -1)).clamped(0, max(model.stages.count - 1, 0))) }
-            Button("Next step", systemImage: "chevron.right") { model.show(step: min(model.index + 1, model.stages.count - 1)) }
-                .disabled(model.index >= model.stages.count - 1)
-                .keyboardShortcut(.rightArrow, modifiers: [])
-        }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.glass)
-        .frame(maxWidth: 560)
-        .disabled(model.stages.isEmpty)
     }
 
     private func setBar(_ set: DrillModel.TimedSet) -> some View {
@@ -222,10 +264,17 @@ struct DrillView: View {
                 Text(Course.concept(drill.conceptID).map { "\($0.title), level \(drill.level)" } ?? "Combined exercise").font(.caption).foregroundStyle(Theme.quiet)
             }
             Text(drill.task).fixedSize(horizontal: false, vertical: true)
-            if model.hasFigure { Label("Tap a part of the figure for its name.", systemImage: "hand.tap").font(.footnote).foregroundStyle(Theme.quiet) }
-            if model.mode == .check {
+            Label(drill.showsShadows ? "Draw light and shadow too." : "Lines only. Leave shading and shadows out.", systemImage: drill.showsShadows ? "circle.lefthalf.filled" : "scribble").font(.footnote.weight(.medium))
+            if model.hasFigure { Label("Tap a part of the figure for its name.", systemImage: "hand.tap").font(.footnote).foregroundStyle(Theme.quiet) } else if !model.separable.isEmpty { Label("Tap a form to set it back and study the others alone.", systemImage: "hand.tap").font(.footnote).foregroundStyle(Theme.quiet) }
+            if model.mode == .subject, model.look == .construction {
                 Text("Hold your drawing beside the screen. Compare the envelope first, then angles, then the smaller parts. Look for one thing that works and one thing to change in the next drawing.")
                     .font(.subheadline).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+            }
+            if model.mode == .subject, model.look == .hatched {
+                VStack(alignment: .leading, spacing: 8) {
+                    MarksMenu(medium: $marks.medium, hatch: $marks.hatch)
+                    Text(marks.hatch.effect).font(.subheadline).foregroundStyle(Theme.quiet).wraps()
+                }
             }
             if model.mode == .steps {
                 VStack(alignment: .leading, spacing: 4) {
@@ -246,13 +295,15 @@ struct DrillView: View {
             }
             if model.set == nil {
                 VStack(alignment: .leading, spacing: 10) {
-                    if drill.count > 1 && model.item.scene == nil {
-                        Button("Timed set: \(drill.count) in \(drill.minutes) minutes", systemImage: "timer") { model.startSet() }.buttonStyle(.glassProminent)
-                    }
-                    Button("I have drawn this one", systemImage: "checkmark") { model.finish() }.buttonStyle(.glass)
+                    Button("I have drawn this one", systemImage: "checkmark") { model.finish() }.buttonStyle(.glassProminent)
                     Button("Photograph my drawing", systemImage: "camera") { capture = subjects([model.item.seed]) }.buttonStyle(.glass)
+                    if model.item.scene == nil { Button("Something else to draw", systemImage: "dice") { model.vary() }.buttonStyle(.glass).help("The same lesson with a new scene") }
+                    if drill.count > 1 && model.item.scene == nil {
+                        Button("Timed set: \(drill.count) in \(drill.minutes) minutes", systemImage: "timer") { model.startSet() }.buttonStyle(.glass)
+                    }
                 }
             }
+            DrillHistory(drill: drill)
         }
     }
 
@@ -274,10 +325,12 @@ struct DrillView: View {
         ToolbarItem {
             Menu("Drawing", systemImage: "pencil.tip") {
                 if PaperOverlay.isAvailable, isNarrow { Button("On my paper", systemImage: "camera.viewfinder") { model.stop(); overlay = onPaper } }
-                Picker("Medium", selection: $medium) { ForEach(Medium.all) { Text($0.name).tag($0) } }
+                Picker("Medium", selection: $marks.medium) { ForEach(Medium.all) { Text($0.name).tag($0) } }
+                Picker("Hatching", selection: $marks.hatch) { ForEach(HatchStyle.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) } }
                 Toggle("Names in the drawing", isOn: $showsNames)
             }
         }
+        if isWide { ToolbarItem { Button(showsText ? "Hide the text" : "Show the text", systemImage: "sidebar.trailing") { gently(.smooth(duration: 0.3)) { showsText.toggle() } }.help("More room for the drawing") } }
     }
 
     private var isNarrow: Bool {
@@ -294,45 +347,5 @@ struct DrillView: View {
     private func subjects(_ seeds: [UInt64]) -> [CaptureSubject] {
         let i = model.item
         return seeds.map { CaptureSubject(title: i.title, drillID: i.drill.id, seed: $0, scene: i.scene ?? Generator.scene(i.drill, seed: $0)) }
-    }
-
-    private func record(_ f: (seconds: Double, seeds: [UInt64]), _ feeling: Feeling, photographs: Bool) {
-        // Own drills count for the lesson they came from.
-        context.insert(PracticeRecord(drillID: model.item.drill.id, seeds: f.seeds, seconds: f.seconds, feeling: feeling.rawValue))
-        model.finished = nil
-        guard photographs else { return }
-        // The sheet with the question has to be gone before the next one can come.
-        let next = subjects(f.seeds)
-        Task { try? await Task.sleep(for: .milliseconds(600)); capture = next }
-    }
-}
-
-/// Asks how it went. The answer steers what comes next.
-private struct Verdict: View {
-    let drill: Drill
-    let seconds: Double
-    let count: Int
-    let choose: (Feeling, Bool) -> Void
-    @AppStorage("photographsAfterDrill") private var photographs = true
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(spacing: 20) {
-            Text(count == 1 ? "One drawing done" : "\(count) drawings done").font(.studioTitle)
-            Text("\(drill.title), \(Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, maximumUnitCount: 2)))").foregroundStyle(Theme.quiet)
-            Text("How did it feel?").font(.headline)
-            HStack(spacing: 12) {
-                ForEach(Feeling.allCases, id: \.self) { f in
-                    Button(f.title) { choose(f, photographs) }.buttonStyle(.glass).controlSize(.large)
-                }
-            }
-            Text("Hard brings this drill back soon. The others open the next step.").font(.footnote).foregroundStyle(Theme.quiet).multilineTextAlignment(.center)
-            Toggle(count == 1 ? "Then photograph it for my journal" : "Then photograph them for my journal", isOn: $photographs).frame(maxWidth: 330)
-            Button("Do not record", role: .cancel) { dismiss() }.buttonStyle(.plain).foregroundStyle(Theme.quiet).font(.subheadline)
-        }
-        .padding(28)
-        .frame(maxWidth: .infinity)
-        .presentationDetents([.medium])
-        .presentationBackground(Theme.paper)
     }
 }
