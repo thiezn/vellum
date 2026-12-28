@@ -26,6 +26,7 @@ extension FormShape {
         case .mass(let f, let id): 
             return f.cuts.reduce(f.solids().first { $0.id == id }?.mesh ?? Mesh()) { $0.cut(by: $1) }
         case .mannequin(let m): return m.mesh(detail: detail)
+        case .cloth(let c): return c.mesh(detail: detail)
         case .blendedFigure(let f): return ResolvedFigure(f).blended()
         case .figure(let f): return ResolvedFigure(f).mesh(smoothing: detail > 64 ? 1 : 0)
 
@@ -128,7 +129,7 @@ extension FormShape {
         case .cylinder(let r, let h): V3(2 * r, h, 2 * r)
         case .cone(let r, let top, let h): V3(2 * max(r, top), h, 2 * max(r, top))
         case .figure(let f): { let b = FigureSizes.shared.bounds(f); return b.1 - b.0 }()
-        case .lathe, .bentBox, .bentCylinder, .torus, .prop, .mass, .blendedFigure, .mannequin:
+        case .lathe, .bentBox, .bentCylinder, .torus, .prop, .mass, .blendedFigure, .mannequin, .cloth:
             { let b = mesh(detail: 24).bounds; return (b.max - b.min).double }()
         }
     }
@@ -150,6 +151,7 @@ extension FormShape {
         case .mass(_, let id): Anatomy.shared.mass(id)?.name ?? "Form"
         case .blendedFigure: "Simplified body"
         case .mannequin(let m): m.name
+        case .cloth: "Cloth"
         case .figure(let f): switch f.part { case .body: "Figure"; case .hand: "Hand"; case .bust: "Head" }
         }
     }

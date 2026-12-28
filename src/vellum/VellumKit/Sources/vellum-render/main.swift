@@ -7,6 +7,7 @@ import Geometry
 import SceneCore
 import StageEngine
 import Exercises
+import Export
 import Figure
 import UniformTypeIdentifiers
 import simd
@@ -104,6 +105,69 @@ case "pack-props":
         let mesh = try loadUSD(source.appending(path: name + ".usdz")).centred
         try mesh.packed.write(to: folder.appending(path: name + ".vmesh"))
         print(name, mesh.positions.count, "corners", mesh.triangleCount, "triangles", mesh.bounds.max - mesh.bounds.min)
+    }
+case "export":
+    // vellum-render export <folder> <seed> <drill ids...>: the PDF guide and the USDZ of a drill
+    for id in arguments.dropFirst(4) {
+        let drill = Course.drill(id)!, concept = Course.concept(drill.conceptID), spec = Generator.scene(drill, seed: UInt64(arguments[3])!)
+        let picture = try await SceneRenderer().image(of: spec, width: Int(1100 * spec.camera.frame.aspect), height: 1100, samples: 96)
+        let guide = Guide(title: drill.title, goal: drill.goal, task: drill.task, lookFor: concept?.lookFor ?? [], mistakes: concept?.mistakes ?? [], scene: spec, stages: StageBuilder(spec).stages(drill.stages), kinds: drill.stages, subject: picture)
+        try guide.pdf(paper: .a4)!.write(to: folder.appending(path: "\(id).pdf"))
+        try SceneFile.usdz(spec, title: drill.title).write(to: folder.appending(path: "\(id).usdz"))
+    }
+case "bake-drapes":
+    // vellum-render bake-drapes <Sources/Exercises/Resources/Drapes> [ids...]
+    let wanted = Set(arguments.dropFirst(3)), solver = try ClothSolver()
+    for r in Drapes.recipes where wanted.isEmpty || wanted.contains(r.id) {
+        var scene = SceneSpec()
+        if let preset = PosePreset.bodies.first(where: { $0.id == r.on }) {
+            let shape = BodyPreset.all.first { $0.id == r.body }!.shape
+            var pose = preset.pose
+            // Arms out of the way: beside the body and a little back.
+            if r.style != .cape { for s in Side.allCases { pose[.shoulder, s] = JointAngles(bend: r.style == .lap ? -24 : -14, spread: r.style == .lap ? 20 : 26, twist: 0); pose[.elbow, s] = JointAngles(bend: 14) } }
+            if r.style == .lap { for s in Side.allCases { pose[.hip, s].spread = 5 } }
+            let s = Poser(shape).settled(pose, on: preset.contacts)
+            scene = .study(FigureSpec(shape: shape, pose: s.pose), pelvis: s.pelvis, seat: preset.seat)
+        } else if !r.on.isEmpty {
+            let shape: FormShape = switch r.on { case "ball": .sphere(radius: 0.2); case "drum": .cylinder(radius: 0.19, height: 0.5); case "cone": .cone(radius: 0.22, topRadius: 0, height: 0.62); default: .box(size: V3(0.42, 0.4, 0.36)) }
+            scene.forms = [FormSpec(id: 1, name: shape.displayName, shape: shape)]
+            scene.forms[0].restOnGround()
+        }
+        do {
+            let d = try Draping(r.style, in: scene, size: r.size, fabric: r.fabric, seed: r.seed), done = try await solver.settle(d, longest: 9)
+            for (i, p) in d.pegs.enumerated() { scene.forms.append(FormSpec(id: 20 + i, name: "Hook", shape: .sphere(radius: 0.011), transform: Transform(position: p + V3(0, 0.006, 0)))) }
+            scene.forms.append(d.form(id: 9, points: done.points, material: .paper))
+            let data = try Drapes.encode(scene.forms)
+            try data.write(to: folder.appending(path: r.id + ".drape"))
+            print(r.id, data.count / 1024, "KB", "top \(done.topSpeed) mean \(done.speed) stretch \(done.stretch) depth \(done.depth)")
+        } catch { print(r.id, "FAILED", error) }
+    }
+case "drape":
+    // vellum-render drape <folder> <style> [size] [fabric] [seed] [pose]
+    let style = DrapeStyle(rawValue: arguments[3])!, size = arguments.count > 4 ? Double(arguments[4])! : 1.0, fabric = arguments.count > 5 ? Fabric(rawValue: arguments[5])! : .linen, seed = arguments.count > 6 ? UInt64(arguments[6])! : 1
+    var scene = SceneSpec(lights: SceneSpec.basicForms.lights)
+    if style.needsFigure {
+        let id = arguments.count > 7 ? arguments[7] : style == .lap ? "seated" : "standing", preset = PosePreset.bodies.first { $0.id == id }!, shape = BodyPreset.all[seed % 2 == 0 ? 0 : 1].shape
+        let s = Poser(shape).settled(preset.pose, on: preset.contacts)
+        scene = .study(FigureSpec(shape: shape, pose: s.pose), pelvis: s.pelvis, yaw: 30, seat: preset.seat)
+    } else if style == .cover {
+        scene.forms = [FormSpec(id: 1, name: "Form", shape: seed % 3 == 0 ? .sphere(radius: 0.2) : seed % 3 == 1 ? .box(size: V3(0.4, 0.4, 0.4)) : .cylinder(radius: 0.18, height: 0.5))]
+        scene.forms[0].transform.rotation = Transform(rotation: Transform.yaw(30)).rotation
+        scene.forms[0].restOnGround()
+    }
+    let draping = try Draping(style, in: scene, size: size, fabric: fabric, seed: seed), began = ContinuousClock.now
+    let settled = try await ClothSolver().settle(draping)
+    print(style, draping.columns, draping.rows, ContinuousClock.now - began, "fell \(settled.seconds) s, top \(settled.topSpeed) mean \(settled.speed), stretch \(settled.stretch * 100)%, depth \(settled.depth * 1000) mm")
+    scene.forms.append(draping.form(id: 9, points: settled.points, material: .paper))
+    if !style.needsFigure {
+        let c = scene.forms.last!
+        scene.camera = CameraSpec(position: V3(1.2, c.transform.position.y + 0.5, 2.4) * max(c.shape.size.max(), 0.7) * 1.15, target: c.transform.position, focalLength: 60)
+    }
+    save(try await SceneRenderer().image(of: scene, width: Int(1000 * scene.camera.frame.aspect), height: 1000, samples: 96), "drape-\(style)-\(seed)")
+    let builder = time("resolve") { StageBuilder(scene, quality: .quick) }
+    for kind in [StageKind.folds, .contour, .shadowShapes] {
+        let stage = time("\(kind)") { builder.stage(kind) }
+        save(PlateRenderer.image(stage.strokes, aspect: scene.camera.frame.aspect, height: 1000, callouts: stage.callouts), "drape-\(style)-\(seed)-\(kind)")
     }
 case "figure":
     // vellum-render figure <folder> <bodies|hands|heads> <body> <yaw> [pose...]: shaded figures.

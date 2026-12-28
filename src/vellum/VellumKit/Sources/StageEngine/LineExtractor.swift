@@ -220,6 +220,8 @@ public struct LineExtractor: Sendable {
         let solid = scene.forms.indices.filter { scene.forms[$0].id != ResolvedScene.groundID }
         for (k, i) in solid.enumerated() {
             for j in solid[(k + 1)...] {
+                // Cloth lies on what it covers and never runs into it.
+                if [i, j].contains(where: { if case .cloth = scene.forms[$0].spec?.shape { true } else { false } }) { continue }
                 let a = scene.forms[i].mesh, b = scene.forms[j].mesh
                 let ba = a.bounds, bb = b.bounds
                 let lo = simd_max(ba.min, bb.min), hi = simd_min(ba.max, bb.max)

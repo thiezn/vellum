@@ -80,6 +80,8 @@ public enum FormShape: Codable, Hashable, Sendable {
     case blendedFigure(FigureSpec)
     /// A doll with the proportions of an age.
     case mannequin(Mannequin)
+    /// A cloth that has come to rest.
+    case cloth(ClothSpec)
 }
 
 public struct FormSpec: Codable, Hashable, Sendable, Identifiable {

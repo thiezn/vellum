@@ -4,7 +4,7 @@ import StageEngine
 
 /// The whole curriculum.
 public enum Course {
-    public static let topics: [Topic] = [form, perspective, light, composition, figure, portrait, hands]
+    public static let topics: [Topic] = [form, perspective, light, composition, figure, portrait, hands, drapery]
     public static let concepts: [Concept] = topics.flatMap(\.concepts)
     public static let drills: [Drill] = concepts.flatMap(\.drills) + combined
     private static let byID = Dictionary(uniqueKeysWithValues: drills.map { ($0.id, $0) })

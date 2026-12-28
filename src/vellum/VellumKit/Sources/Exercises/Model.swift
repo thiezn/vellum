@@ -75,6 +75,8 @@ public enum Setup: Codable, Hashable, Sendable {
     case figures(Cast)
     /// Dolls with the proportions of these ages.
     case ages([String])
+    /// Settled cloths, by their names in `Drapes`.
+    case drapery([String])
 }
 
 /// Who is in a figure drill. The limits decide how many, how far they turn, and the light.

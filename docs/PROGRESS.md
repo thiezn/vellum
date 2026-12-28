@@ -1,7 +1,7 @@
 # Vellum: progress
 
 ## Now
-M8 drapery and export.
+M9 polish.
 
 ## Done
 - Gate: Xcode MCP server read, built and searched docs; git push verified (2026-12-28).
@@ -35,7 +35,14 @@ M8 drapery and export.
   - Accepted: `AnalysisTests` (27) draw exercises with known mistakes and get them back: width within 4%, size within 5%, place within 1% of the height, a leg turned by 12° within 3°, weak convergence, tones in the wrong place; 16 careful drawings get nothing to fix; 5 wrong drawings and an empty page are not judged.
   - Not tested on real pencil drawings. The limits (`allowed`, `match`) come from made-up ones and may need tuning.
 
+- **M8 Drapery and export** (2026-12-28). A cloth falls on the GPU (`Renderer/ClothSolver`, `Cloth.metal`: position-based, 14 small steps per frame, coloured threads for stretch, shear and bending, friction, cloth against cloth, and bodies as a `DistanceField`), comes to rest and is frozen as `FormShape.cloth`. From then on it is a form like any other, so drawing, light, overlay, journal and export need nothing special. `Draping` holds the ways to hang it: over a form, from one point, between two points, skirt, cape, lap. The lab has a Drape panel. New topic Drapery: 6 concepts, 18 drills and a new step, Folds, which traces crests and hollows and marks what holds the cloth. New module `Export`: a PDF guide (subject, a page per step, a page to compare) and a USDZ (forms, materials, lights and the same camera).
+  - Accepted: `ClothSolverTests` (rests on a box, a skirt stays outside the body, stretch under 3%, same seed gives the same folds, can be stopped), `ClothTests` (closed solid, folds of a known wave are found), `ExportTests` (RealityKit loads the file and every form is in its place; the camera in the file sees what the drawing shows; a page for every step). All 18 drills were rendered at every step and looked at with several seeds, and so were the PDF pages.
+  - Looked at on iPhone, iPad (portrait) and Mac. Measured on an M1 Max with a free GPU: 0.6 to 4 s for a cloth.
+  - Not done by hand: the share sheet on iPhone and iPad and the save panel on the Mac. The files behind them were made and checked.
+
 ## How to look at things
+- Cloth: `-open lab:figure -panel drape -drape skirt | cape`, `-open lab:solids -panel drape -drape cover`; Mac: `-open drill:drapery.cover.1 -export pdf | usdz`. `vellum-render drape <folder> <style> [size] [fabric] [seed] [pose]`, `vellum-render export <folder> <seed> <drills>`.
+- `vellum-render bake-drapes <Sources/Exercises/Resources/Drapes> [ids]` settles the cloths of the course again. Needed after a change to the solver, the recipes or the body.
 - Feedback: `-sampleJournal YES -open entry -entryShows Feedback -flaw 1.2`.
 - Overlay: `-open drill:form.box.2 -overlayPhoto page | marks -finder marks | hand`, `-panelOpen YES`, `-thenHand YES`.
 - Journal: `-sampleJournal YES -open journal:x -order exercises | places`, `-film YES -play YES`, `-open entry -entryShows Both`; capture: `-open drill:form.box.2 -capture corners | page`.
@@ -66,7 +73,13 @@ See the milestones in `PLAN.md`.
 - The pose handles have not been tried with a finger on a device yet.
 - Tiny stray lines can remain near the corner of a seam in `form.joined` drawings.
 
+- Cloth: the hem of a cloth over a round form can lie in small, sharp tucks on the ground. A cape or skirt does not know about the arms that rest on it, so a hand pressed against the hip can dip into the cloth.
+- Draping takes longer while other apps use the GPU, and has not been timed on an iPhone.
+
 ## Decisions
+- 2026-12-28: the course uses cloths that were settled beforehand (500 KB), so that an exercise looks the same on every device and nobody waits. The lab settles its own.
+- 2026-12-28: a cloth does not follow when its form or figure changes. The panel says that it no longer fits and offers to drape it again.
+- 2026-12-28: the scene is exported as USDZ, written by our own code, and not as `.reality`: Quick Look, Reality Composer Pro and Blender open it too. Model I/O cannot write USDZ and drops lights.
 - 2026-12-28: the model on the device may only reword the advice, and each answer is checked (no new numbers, sides or praise). In a test it turned "close by 3°" into "draw the edges 3° to the right", so the measured sentence is always shown as it is.
 - 2026-12-28: no score anywhere. Errors are compared with what a careful hand can do, which is looser for short edges.
 - 2026-12-28: feedback is computed when it is opened (well under a second) and not stored, so better measuring also helps old drawings.

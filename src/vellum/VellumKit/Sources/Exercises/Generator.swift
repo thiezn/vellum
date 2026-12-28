@@ -206,6 +206,7 @@ private struct Draft {
         case .stairs: stairs()
         case .figures(let c): figures(c)
         case .ages(let ids): ages(ids)
+        case .drapery(let ids): drapery(ids)
         }
         s.forms = forms
         switch drill.setup {
@@ -452,6 +453,18 @@ private struct Draft {
                 let at = f.transform.position * V3(1, 0, 1) + f.transform.quaternion.act(V3(0, 0, -0.1))
                 forms.append(FormSpec(id: forms.count + 1, name: "Seat", shape: .box(size: V3(0.46, seat, 0.42)), transform: Transform(position: at + V3(0, seat / 2, 0), rotation: f.transform.quaternion)))
             }
+        }
+    }
+
+    private mutating func drapery(_ ids: [String]) {
+        let turn = Transform.yaw(rng.value(l.turn) * (rng.chance(0.5) ? 1 : -1)), material = rng.pick(l.materials)
+        for (i, f) in Drapes.forms(rng.pick(ids)).enumerated() {
+            var g = f
+            g.id = i + 1
+            g.transform.position = turn.act(f.transform.position)
+            g.transform.quaternion = turn * f.transform.quaternion
+            if case .cloth = f.shape { g.material = material } else { g.material = .plaster }
+            forms.append(g)
         }
     }
 

@@ -11,6 +11,7 @@ Everything in the app is made in code, in the public domain (CC0), or, for the b
 | Alarm clock | `alarm_clock.vmesh` | Poly Haven, Alarm Clock 01, https://polyhaven.com/a/alarm_clock_01 | CC0 1.0 |
 | Books | `book_set.vmesh` | Poly Haven, Decorative Book Set 01, https://polyhaven.com/a/decorative_book_set_01 | CC0 1.0 |
 | Mug, bottle, bowl, all basic forms | made in code | Vellum | own work |
+| Settled cloths | `Exercises/Resources/Drapes`, made with `vellum-render bake-drapes` | Vellum; the figures under them come from the body model below | own work |
 
 The `.vmesh` files are made from `assets/props/*.usdz` (origins and conversion notes in `assets/manifest.json`):
 

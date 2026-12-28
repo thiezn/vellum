@@ -10,6 +10,7 @@ struct LabPanel: View {
     let panel: LabView.Panel
     @Bindable var model: LabModel
     let guide: PerspectiveGuide
+    let drapery: Drapery
     /// The height that a long panel may take before it scrolls.
     var room = 500.0
     @State private var figureHeight = 100.0
@@ -23,6 +24,7 @@ struct LabPanel: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(height: min(figureHeight, max(room, 160)))
+            case .drape: DrapePanel(model: model, drapery: drapery)
             case .view: viewControls
             case .lens: lensControls
             case .guides: guideControls

@@ -39,6 +39,7 @@ struct PlateView: View {
         #endif
         .toolbar {
             if PaperOverlay.isAvailable, let scene = record.scene { ToolbarItem { Button("On my paper", systemImage: "camera.viewfinder") { overlay = OverlaySubject(title: record.title, scene: scene, kinds: StageKind.standard(for: scene)) } } }
+            if let scene = record.scene { ToolbarItem { ExportMenu(subject: ExportSubject(title: record.title, scene: scene, kinds: StageKind.standard(for: scene))) } }
             ToolbarItem { Button("Photograph my drawing", systemImage: "camera") { isCapturing = true } }
             ToolbarItem { Button("Rename", systemImage: "character.cursor.ibeam") { name = record.title; isRenaming = true } }
         }

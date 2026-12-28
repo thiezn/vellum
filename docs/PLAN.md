@@ -30,6 +30,7 @@ A new session can resume from this file plus `PROGRESS.md`. The full brief is su
 | `Exercises` | Curriculum data, drill generator, practice sets | SceneCore, StageEngine, Figure |
 | `Journal` | SwiftData models, places, time-lapse | SceneCore, Analysis |
 | `Analysis` | Finding the page and its marks, its pose in space, alignment to the reference plate, measurements | SceneCore, StageEngine |
+| `Export` | PDF construction guide, USDZ scene | SceneCore, StageEngine |
 | app | SwiftUI, navigation, design system, AR | all |
 
 ## Key decisions
@@ -49,7 +50,7 @@ A new session can resume from this file plus `PROGRESS.md`. The full brief is su
 - **M5 Journal.** Capture, straighten, store, browse by time, type, place; time-lapse video.
 - **M6 AR overlay.** Page-corner tracking, printed or drawn marks, manual four-corner fallback, stage stepping. iPhone and iPad only.
 - **M7 Feedback.** Align photo to plate, measure convergence, proportion, angle, value; the on-device model only phrases. One strength, at most two fixes, states low confidence.
-- **M8 Drapery and export.** GPU cloth that settles and freezes; PDF guide; RealityKit-compatible scene.
+- **M8 Drapery and export.** GPU cloth that settles and freezes; PDF guide; RealityKit-compatible scene. Done.
 - **M9 Polish.** Accessibility, performance, empty and error states, icon, pass against the brief.
 
 ## Core AI (checked against the SDK 27 docs)

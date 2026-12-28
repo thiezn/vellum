@@ -3,6 +3,16 @@ import Figure
 import Geometry
 import SceneCore
 
+private extension SceneSpec {
+    static func study(cloth forms: [FormSpec]) -> SceneSpec {
+        var s = SceneSpec(camera: CameraSpec(position: V3(0.9, 0.95, 3), target: V3(0, 0.6, 0), focalLength: 60), lights: SceneSpec.basicForms.lights)
+        // The cloth first, so that it is what is selected.
+        s.forms = forms.reversed()
+        for i in s.forms.indices { s.forms[i].id = i + 1 }
+        return s
+    }
+}
+
 /// Scenes to begin from in the perspective lab.
 struct LabStarter: Identifiable, Hashable {
     let id: String
@@ -44,6 +54,7 @@ struct LabStarter: Identifiable, Hashable {
             [box(1, V3(0.55, 0.5, 0.55), -1.15, 0.1, yaw: 12), box(2, V3(0.55, 0.5, 0.55), 0, -0.2, yaw: 40), box(3, V3(0.55, 0.5, 0.55), 1.15, 0.1, yaw: 66)])),
         LabStarter(id: "solids", title: "Four solids", idea: "Box, sphere, cylinder and cone share one eye level.", scene: .basicForms),
         LabStarter(id: "figure", title: "Pose a figure", idea: "Pull on hands, feet, hips and head. The joints only go as far as real ones.", scene: figure("woman", "contrapposto"), overlays: []),
+        LabStarter(id: "cloth", title: "Hanging cloth", idea: "Hang a cloth from one hook or two, thin or heavy, and see where the folds begin.", scene: .study(cloth: Drapes.forms("two.linen")), overlays: []),
         LabStarter(id: "hand", title: "Hand", idea: "Bend every finger and turn the hand to any side.", scene: .study(FigureSpec(shape: body("man"), pose: PosePreset.hands[0].pose, part: .hand(.right)), name: "Hand", yaw: 110), overlays: []),
         LabStarter(id: "head", title: "Head", idea: "Tilt and turn a head and see the planes change.", scene: .study(FigureSpec(shape: body("man"), pose: PosePreset.heads[0].pose, part: .bust), name: "Head", yaw: 32), overlays: []),
     ]

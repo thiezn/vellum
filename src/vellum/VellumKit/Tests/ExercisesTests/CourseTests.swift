@@ -8,7 +8,7 @@ import simd
 
 struct CourseTests {
     @Test func everyTopicIsComplete() {
-        #expect(Course.topics.count == 7)
+        #expect(Course.topics.count == 8)
         for t in Course.topics {
             #expect(t.concepts.count >= 6, "\(t.id)")
             for c in t.concepts {

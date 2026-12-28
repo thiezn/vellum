@@ -1,4 +1,5 @@
 import Exercises
+import Figure
 import Interaction
 import Journal
 import Renderer
@@ -12,10 +13,10 @@ import simd
 /// A lab: a live scene that fills the window, with glass controls on top.
 struct LabView: View {
     enum Panel: String, CaseIterable, Identifiable {
-        case figure, view, lens, guides, forms, light, study, frame
+        case figure, drape, view, lens, guides, forms, light, study, frame
         var id: Self { self }
         var title: String { rawValue.capitalized }
-        var symbol: String { switch self { case .figure: "figure.arms.open"; case .view: "cube"; case .lens: "camera.aperture"; case .guides: "point.topleft.down.to.point.bottomright.curvepath"; case .forms: "square.on.circle"; case .light: "lightbulb"; case .study: "circle.lefthalf.filled"; case .frame: "crop" } }
+        var symbol: String { switch self { case .figure: "figure.arms.open"; case .drape: "tshirt"; case .view: "cube"; case .lens: "camera.aperture"; case .guides: "point.topleft.down.to.point.bottomright.curvepath"; case .forms: "square.on.circle"; case .light: "lightbulb"; case .study: "circle.lefthalf.filled"; case .frame: "crop" } }
     }
 
     let starter: LabStarter
@@ -23,6 +24,7 @@ struct LabView: View {
     @State private var model: LabModel
     @State private var interaction: LabInteraction
     @State private var panel: Panel?
+    @State private var drapery = Drapery()
     @State private var canvas = CGSize.zero
     @State private var controlsSize = CGSize.zero
     @State private var isFramed = false
@@ -49,10 +51,11 @@ struct LabView: View {
         _panel = State(initialValue: panel)
     }
 
-    /// Figures get their own panel; the guides are about straight edges, which a figure has none of.
+    /// Figures get their own panel; the guides are about straight edges, which a figure or a cloth has none of.
     private var panels: [Panel] {
-        let hasFigure = model.spec.forms.contains { $0.shape.isFigure }, hasEdges = model.spec.forms.contains { !$0.shape.isFigure && $0.name != "Seat" }
-        return Panel.allCases.filter { $0 == .figure ? hasFigure : $0 == .guides ? hasEdges || !hasFigure : true }
+        let hasFigure = model.spec.forms.contains { $0.shape.isFigure }, hasEdges = model.spec.forms.contains { !$0.shape.isFigure && !Drapery.isCloth($0) && !["Seat", "Hook"].contains($0.name) }
+        let isPart = model.spec.forms.contains { if case .figure(let f) = $0.shape { f.part != .body } else { false } }
+        return Panel.allCases.filter { $0 == .figure ? hasFigure : $0 == .drape ? !isPart : $0 == .guides ? hasEdges || model.spec.forms.isEmpty : true }
     }
 
     private var guided: Set<Int> { model.selection.map { [$0] } ?? [] }
@@ -60,7 +63,7 @@ struct LabView: View {
     var body: some View {
         let guide = PerspectiveGuide(model.spec, forms: guided)
         let aspect = model.spec.camera.frame.aspect
-        let isLighting = panel == .light, isFraming = panel == .frame, showsHandles = ![.light, .study, .frame].contains(panel)
+        let isLighting = panel == .light, isFraming = panel == .frame, showsHandles = ![.light, .study, .frame, .drape].contains(panel)
         // Stepping back also brings lamps outside the picture into reach.
         let lamps = isLighting ? LabInteraction.lamps(model.spec).flatMap { [$0.place, $0.foot].compactMap(\.self) }.filter { distance($0, V2(aspect / 2, 0.5)) < 4 } : []
         let far = model.stepsBack ? guide.points(within: 7, of: V2(aspect / 2, 0.5)) + lamps : []
@@ -232,7 +235,7 @@ struct LabView: View {
             VStack(alignment: width == .compact ? .center : .trailing, spacing: 12) {
                 if let panel {
                     Group {
-                        if panel == .frame { FramePanel(model: model, group: group, keep: keepVersion) } else { LabPanel(panel: panel, model: model, guide: guide, room: width == .compact ? canvas.height * 0.4 : canvas.height - 260) }
+                        if panel == .frame { FramePanel(model: model, group: group, keep: keepVersion) } else { LabPanel(panel: panel, model: model, guide: guide, drapery: drapery, room: width == .compact ? canvas.height * 0.4 : canvas.height - 260) }
                     }
                         .padding(18)
                         .frame(maxWidth: 380)
@@ -244,9 +247,9 @@ struct LabView: View {
                         Button { withAnimation(reduceMotion ? nil : .snappy) { panel = panel == p ? nil : p } } label: {
                             VStack(spacing: 3) {
                                 Image(systemName: p.symbol).font(.title3).frame(height: 24)
-                                Text(p.title).font(.caption2)
+                                Text(p.title).font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
                             }
-                            .frame(width: width == .compact ? 47 : 66, height: 50)
+                            .frame(width: width == .compact ? 39 : 66, height: 50)
                             .foregroundStyle(Theme.ink)
                             .fontWeight(panel == p ? .bold : .regular)
                             .background { if panel == p { Capsule().fill(Theme.sanguine.opacity(0.22)).padding(.vertical, -2) } }

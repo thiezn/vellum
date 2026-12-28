@@ -74,13 +74,16 @@ public enum StageKind: String, Codable, Hashable, Sendable, CaseIterable {
     case connection
     /// Landmarks and the muscles that this pose shows.
     case anatomy
+    /// Where a cloth is held and how its folds run.
+    case folds
 
     /// The steps of a figure, a hand or a head, in order.
     public static let figure: [StageKind] = [.gesture, .bigMasses, .limbs, .connection, .contour, .anatomy, .shadowShapes, .fullValue]
 
     /// Steps that suit any scene, for plates that come from no drill.
     public static func standard(for spec: SceneSpec) -> [StageKind] {
-        spec.forms.contains { if case .figure = $0.shape { true } else { false } } ? figure : [.placement, .forms, .construction, .contour, .shadowShapes, .fullValue]
+        if spec.forms.contains(where: { if case .cloth = $0.shape { true } else { false } }) { return [.placement, .folds, .contour, .shadowShapes, .fullValue] }
+        return spec.forms.contains { if case .figure = $0.shape { true } else { false } } ? figure : [.placement, .forms, .construction, .contour, .shadowShapes, .fullValue]
     }
 
     /// Whether the step's lines stay on the sheet under the next ones. Studies made beside the drawing do not.
@@ -124,6 +127,7 @@ public struct StageBuilder: Sendable {
         case .division: Stage(id: kind.rawValue, title: "Divide", note: "The diagonals of a face cross at its true middle, also in perspective. An upright through that point halves the face; repeat for quarters.", strokes: division())
         case .contour: subjects.isEmpty ? contour() : figureContour()
         case .gesture: gesture()
+        case .folds: folds()
         case .proportions: proportions()
         case .bigMasses: bigMasses()
         case .limbs: limbs()

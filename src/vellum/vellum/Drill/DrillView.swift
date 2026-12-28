@@ -270,6 +270,7 @@ struct DrillView: View {
             .help("Change this scene and keep it as your own drill")
         }
         if PaperOverlay.isAvailable, !isNarrow { ToolbarItem { Button("On my paper", systemImage: "camera.viewfinder") { model.stop(); overlay = onPaper }.help("See the steps on your own paper through the camera") } }
+        ToolbarItem { ExportMenu(subject: ExportSubject(title: model.item.title, scene: model.scene, kinds: model.item.drill.stages, drill: model.item.drill)) }
         ToolbarItem {
             Menu("Drawing", systemImage: "pencil.tip") {
                 if PaperOverlay.isAvailable, isNarrow { Button("On my paper", systemImage: "camera.viewfinder") { model.stop(); overlay = onPaper } }
