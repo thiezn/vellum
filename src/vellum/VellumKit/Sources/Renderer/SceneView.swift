@@ -1,0 +1,153 @@
+import MetalKit
+import SceneCore
+import SwiftUI
+
+/// Decides how much work to do per frame. Moving pictures are coarse and filtered; still ones are refined to full quality.
+@MainActor
+final class RenderDriver: NSObject, MTKViewDelegate {
+    let renderer: SceneRenderer
+    weak var view: MTKView?
+    var selection: Int? { didSet { if selection != oldValue { wake() } } }
+    var accent = SIMD3<Float>(0.9, 0.3, 0.1)
+    var onError: ((any Error) -> Void)?
+
+    private var pending: SceneSpec?
+    private var lastChange = ContinuousClock.now
+    /// Resolution while moving, as a fraction of the screen's. Follows the measured speed of the GPU.
+    private var movingScale: Double
+    private var wasMoving = false
+    private var stillSamplesPerFrame = 1
+    private let targetSeconds = 0.011
+    private static let enough = 768
+
+    init(renderer: SceneRenderer) {
+        self.renderer = renderer
+        movingScale = renderer.hasRayTracingHardware ? 0.7 : renderer.usesAccelerationStructures ? 0.55 : 0.3
+    }
+
+    func show(_ spec: SceneSpec) {
+        guard spec != pending ?? renderer.spec else { return }
+        pending = spec
+        lastChange = .now
+        wake()
+    }
+
+    private func wake() { view?.isPaused = false }
+
+    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+        lastChange = .now
+        wake()
+    }
+
+    func draw(in view: MTKView) {
+        let size = view.drawableSize
+        guard size.width >= 8, size.height >= 8 else { return }
+        do {
+            if let pending { try renderer.update(pending); self.pending = nil }
+            guard renderer.spec != nil else { return }
+            let isMoving = ContinuousClock.now - lastChange < .milliseconds(140)
+            if !isMoving && !wasMoving && renderer.samples >= Self.enough {
+                // Nothing left to improve. One last frame shows changes of selection.
+                try present(view, pass: nil, isMoving: false)
+                view.isPaused = true
+                return
+            }
+            let scale = isMoving ? movingScale : 1
+            let pass = SceneRenderer.Pass(width: max(8, Int(size.width * scale)), height: max(8, Int(size.height * scale)), samples: isMoving ? 1 : stillSamplesPerFrame, bounces: isMoving ? 1 : 4)
+            try present(view, pass: pass, isMoving: isMoving)
+            wasMoving = isMoving
+        } catch {
+            view.isPaused = true
+            onError?(error)
+        }
+    }
+
+    private func present(_ view: MTKView, pass: SceneRenderer.Pass?, isMoving: Bool) throws {
+        guard let commands = renderer.queue.makeCommandBuffer() else { return }
+        if let pass { try renderer.encodeTrace(pass, into: commands) }
+        guard let d = view.currentRenderPassDescriptor, let drawable = view.currentDrawable, let e = commands.makeRenderCommandEncoder(descriptor: d) else {
+            commands.commit()
+            return
+        }
+        renderer.encodeDisplay(into: e, selection: selection, accent: accent, lineWidth: Double(view.drawableSize.height) / 400)
+        e.endEncoding()
+        commands.present(drawable)
+        if pass != nil {
+            commands.addCompletedHandler { [weak self] c in
+                let seconds = c.gpuEndTime - c.gpuStartTime
+                Task { @MainActor in self?.adapt(seconds, isMoving: isMoving) }
+            }
+        }
+        commands.commit()
+    }
+
+    private func adapt(_ seconds: Double, isMoving: Bool) {
+        guard seconds > 0 else { return }
+        if isMoving {
+            // Cost follows the number of pixels, so correct by the square root, gently.
+            let ratio = (targetSeconds / seconds).squareRoot().clamped(0.8, 1.1)
+            movingScale = (movingScale * ratio).clamped(0.2, 1)
+        } else {
+            stillSamplesPerFrame = seconds < 0.005 ? min(stillSamplesPerFrame + 1, 4) : seconds > 0.014 ? max(stillSamplesPerFrame - 1, 1) : stillSamplesPerFrame
+        }
+    }
+}
+
+/// A live view of a scene. It fills its frame with the whole plate, so give it the plate's aspect ratio.
+public struct SceneView {
+    let spec: SceneSpec
+    var selection: Int?
+    var accent: Color
+    var onError: (any Error) -> Void
+
+    public init(_ spec: SceneSpec, selection: Int? = nil, accent: Color = .accentColor, onError: @escaping (any Error) -> Void = { _ in }) {
+        self.spec = spec
+        self.selection = selection
+        self.accent = accent
+        self.onError = onError
+    }
+
+    @MainActor public final class Coordinator {
+        var driver: RenderDriver?
+    }
+    public func makeCoordinator() -> Coordinator { Coordinator() }
+
+    @MainActor private func make(_ context: Coordinator) -> MTKView {
+        let v = MTKView()
+        do {
+            let driver = RenderDriver(renderer: try SceneRenderer())
+            v.device = driver.renderer.device
+            v.colorPixelFormat = SceneRenderer.pixelFormat
+            v.preferredFramesPerSecond = 60
+            v.framebufferOnly = true
+            v.delegate = driver
+            driver.view = v
+            driver.onError = onError
+            context.driver = driver
+        } catch {
+            v.isPaused = true
+            // Report after this update of the view tree has finished.
+            Task { onError(error) }
+        }
+        return v
+    }
+
+    @MainActor private func refresh(_ context: Coordinator, _ environment: EnvironmentValues) {
+        let c = accent.resolve(in: environment)
+        context.driver?.accent = SIMD3(c.linearRed, c.linearGreen, c.linearBlue)
+        context.driver?.show(spec)
+        context.driver?.selection = selection
+    }
+}
+
+#if os(macOS)
+extension SceneView: NSViewRepresentable {
+    public func makeNSView(context: Context) -> MTKView { make(context.coordinator) }
+    public func updateNSView(_ view: MTKView, context: Context) { refresh(context.coordinator, context.environment) }
+}
+#else
+extension SceneView: UIViewRepresentable {
+    public func makeUIView(context: Context) -> MTKView { make(context.coordinator) }
+    public func updateUIView(_ view: MTKView, context: Context) { refresh(context.coordinator, context.environment) }
+}
+#endif

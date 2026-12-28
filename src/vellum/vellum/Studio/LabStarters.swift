@@ -1,0 +1,35 @@
+import SceneCore
+
+/// Scenes to begin from in the perspective lab.
+struct LabStarter: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let idea: String
+    let scene: SceneSpec
+
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    func hash(into h: inout Hasher) { h.combine(id) }
+
+    private static func box(_ id: Int, _ size: V3, _ x: Double, _ z: Double, yaw: Double = 0) -> FormSpec {
+        FormSpec(id: id, name: "Box", shape: .box(size: size), transform: Transform(position: V3(x, size.y / 2, z), rotation: Transform.yaw(yaw)))
+    }
+    private static func make(_ camera: CameraSpec, _ forms: [FormSpec]) -> SceneSpec {
+        var s = SceneSpec.basicForms
+        s.forms = forms
+        s.camera = camera
+        return s
+    }
+
+    static let all: [LabStarter] = [
+        LabStarter(id: "one", title: "Square on", idea: "A box with one vanishing point. Only depth converges.", scene: make(
+            CameraSpec(position: V3(0.9, 1.35, 3.6), target: V3(0, 0.35, 0), focalLength: 45, picturePlane: .frontal), [box(1, V3(0.9, 0.7, 0.8), 0, 0)])),
+        LabStarter(id: "two", title: "On its corner", idea: "A box with two vanishing points on the horizon. Uprights stay upright.", scene: make(
+            CameraSpec(position: V3(0, 1.3, 3.2), target: V3(0, 0.4, 0), focalLength: 40, picturePlane: .vertical), [box(1, V3(0.9, 0.8, 0.7), 0, 0, yaw: 38)])),
+        LabStarter(id: "three", title: "Looking down", idea: "Tilt your gaze and the uprights converge too.", scene: make(
+            CameraSpec(position: V3(1.4, 3.4, 2.4), target: V3(0, 0.7, 0), focalLength: 30), [box(1, V3(0.7, 1.7, 0.6), 0, 0, yaw: 20)])),
+        LabStarter(id: "row", title: "Turned boxes", idea: "Each box has its own pair of points, all on one horizon.", scene: make(
+            CameraSpec(position: V3(0, 1.5, 4.4), target: V3(0, 0.25, 0), focalLength: 40, picturePlane: .vertical),
+            [box(1, V3(0.55, 0.5, 0.55), -1.15, 0.1, yaw: 12), box(2, V3(0.55, 0.5, 0.55), 0, -0.2, yaw: 40), box(3, V3(0.55, 0.5, 0.55), 1.15, 0.1, yaw: 66)])),
+        LabStarter(id: "solids", title: "Four solids", idea: "Box, sphere, cylinder and cone share one eye level.", scene: .basicForms),
+    ]
+}
