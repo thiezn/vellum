@@ -36,6 +36,7 @@ import SwiftUI
                 #endif
             }
             .tint(Theme.sanguine)
+            .demoStage()
             .alert("Your journal cannot be opened", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) { Button("Continue") {} } message: {
                 Text("You can practise, but nothing is kept until it opens again. Your drawings have not been changed. Quit Vellum and open it again; if that does not help, restart your device.\n\n\(problem ?? "")")
             }

@@ -25,6 +25,12 @@ final class RenderDriver: NSObject, MTKViewDelegate {
     private var stillSamplesPerFrame = 1
     private let targetSeconds = 0.011
     private static let enough = 768
+    /// For the App Store preview, which is acted out slowly and played faster: moving pictures get time to be good ones.
+    #if DEBUG
+    private let isFilmed = UserDefaults.standard.double(forKey: "demoPace") > 1
+    #else
+    private let isFilmed = false
+    #endif
 
     init(renderer: SceneRenderer) {
         self.renderer = renderer
@@ -52,7 +58,7 @@ final class RenderDriver: NSObject, MTKViewDelegate {
             let isMoving = ContinuousClock.now - lastChange < .milliseconds(140)
             guard underWay < (isMoving ? 2 : 1) else { return }
             // The first picture is a good one at once; later changes are followed coarsely and refined when they stop.
-            if let pending { try renderer.update(pending, isDraft: isMoving && renderer.spec != nil); self.pending = nil }
+            if let pending { try renderer.update(pending, isDraft: isMoving && !isFilmed && renderer.spec != nil); self.pending = nil }
             else if !isMoving, renderer.isDraft, let spec = renderer.spec { try renderer.update(spec) }
             guard renderer.spec != nil else { return }
             if !isMoving && !wasMoving && renderer.samples >= (isResting ? 24 : Self.enough) {
@@ -61,8 +67,8 @@ final class RenderDriver: NSObject, MTKViewDelegate {
                 view.isPaused = true
                 return
             }
-            let scale = isMoving ? movingScale : 1
-            let pass = SceneRenderer.Pass(width: max(8, Int(size.width * scale)), height: max(8, Int(size.height * scale)), samples: isMoving ? 1 : stillSamplesPerFrame, bounces: isMoving ? 1 : 4)
+            let scale = isMoving && !isFilmed ? movingScale : 1
+            let pass = SceneRenderer.Pass(width: max(8, Int(size.width * scale)), height: max(8, Int(size.height * scale)), samples: isMoving ? isFilmed ? 2 : 1 : stillSamplesPerFrame, bounces: isMoving ? isFilmed ? 3 : 1 : 4)
             try present(view, pass: pass, isMoving: isMoving)
             wasMoving = isMoving
         } catch {

@@ -78,11 +78,33 @@ struct DrillView: View {
             if d.object(forKey: "tapX") != nil { model.tap(V2(d.double(forKey: "tapX"), d.double(forKey: "tapY"))) }
             #endif
         }
+        #if DEBUG && os(macOS)
+        .task { await act() }
+        #endif
         .task(id: marks.hatch) { await model.hatch(in: marks.hatch) }
         .onDisappear { model.stop() }
         .paperOverlay($overlay)
         .modifier(AfterDrawing(item: model.item, finished: $model.finished, capture: $capture, subjects: subjects) { fresh in if fresh { model.vary() } else { model.again() } })
     }
+
+    #if DEBUG && os(macOS)
+    /// The App Store preview: the finger goes along the steps from the first line to the last.
+    private func act() async {
+        let demo = Demo.shared
+        guard demo.plays("steps") else { return }
+        while model.stages.isEmpty { await demo.rest(0.05) }
+        model.mode = .steps
+        model.place = 0.12
+        await demo.begin()
+        let track = demo.places["track"] ?? .zero, n = Double(model.stages.count)
+        demo.isDown = true
+        await demo.glide(4.3) { t in
+            model.place = (0.12 + (n - 0.12) * t)
+            demo.pointer = CGPoint(x: track.minX + track.width * model.place / n, y: track.midY)
+        }
+        demo.isDown = false
+    }
+    #endif
 
     // MARK: Sheet
 

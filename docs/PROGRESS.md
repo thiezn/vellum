@@ -58,7 +58,12 @@ All nine milestones and the first review round are done. What is left needs a re
   - Accepted: all suites (170 tests) and the three builds pass. `PageReaderTests` reads all 12 example pages at 3 seeds through a made-up photo, and finds faults that were put in on purpose. `PosingTests`: a locked hand moves 2 mm while the elbow goes 13 cm; without the lock the hand moves 24 cm. `BodyModelTests` compares 16 bodies with Anny.
   - Looked at on Mac, iPhone and iPad (portrait).
 
+- **App Store preview for the Mac** (2026-12-28). `docs/app-store/vellum-preview-mac.mp4`: 29.4 s, 1920 x 1080, 30 pictures a second, H.264 High 4.0 at 11.5 Mbps, stereo AAC of 256 kbps, 43 MB. Seven scenes from the app, acted out by `Debug/Demo.swift` (debug builds only). The music is made by `Tools/app-preview/pieces.swift`, so there are no rights to clear.
+  - The lab scenes are acted out four times slower than they play, and moving pictures get the quality of still ones (`-demoPace`). In the app a moving scene is coarser until it stops.
+  - The page in the feedback scene is an example page, not a real drawing. Not uploaded to App Store Connect yet.
+
 ## How to look at things
+- App Store preview: `Tools/check.sh mac`, make a copy with its own bundle identifier (see "Mac screenshots"), then `Tools/app-preview/shoot.sh <copy.app> <folder> [scenes]` and `Tools/app-preview/edit.sh <folder> docs/app-store/vellum-preview-mac.mp4`. The terminal needs permission to record the screen, and the window has to stay in front for about two minutes.
 - Pages: `-open drill:light.hatching.2`, `-sampleJournal YES -open entry -entryShows Feedback -samplePage perspective.boxes.1 -item 5`. Lab: `-open lab:figure -panel figure -lock YES`, `-open lab:solids -panel drape -drapeAll YES`, `-open concept:perspective.horizon -explorerFull YES`. `vellum-render body-look <folder> <yaw> <name> <sex=1,build=0.3,tone=1,...>` renders any body. `-checkImport YES` prints who receives pictures from an iPhone.
 - Exercise screen: `-open drill:x -look rendered | hatched | construction -zoom fit | paper.a4 -after YES`; feedback: `-feedbackIsList YES -feedbackGoesCloser NO`.
 - Cloth: `-open lab:figure -panel drape -drape skirt | cape`, `-open lab:solids -panel drape -drape cover`; Mac: `-open drill:drapery.cover.1 -export pdf | usdz`. `vellum-render drape <folder> <style> [size] [fabric] [seed] [pose]`, `vellum-render export <folder> <seed> <drills>`.

@@ -133,6 +133,9 @@ struct LabView: View {
         #endif
         .toolbar { toolbar }
         .focusedSceneValue(\.lab, model)
+        #if DEBUG && os(macOS)
+        .task { await act() }
+        #endif
         #if DEBUG
         // Screenshots of the whole path from lab to plate: -freeze YES
         .task {
@@ -307,6 +310,91 @@ struct LabView: View {
         if d.integer(forKey: "values") > 0 { m.valueSteps = d.integer(forKey: "values") }
         m.stepsBack = d.bool(forKey: "back")
         if d.bool(forKey: "plain") { m.showsHorizon = false; m.showsConvergence = false }
+    }
+    #endif
+
+    #if DEBUG && os(macOS)
+    /// The scenes of the App Store preview that play in the lab.
+    private func act() async {
+        let demo = Demo.shared
+        guard let scene = demo.name, starter.id != "" else { return }
+        while canvas.height < 9 { await demo.rest(0.05) }
+        await demo.rest(0.6)
+        func touch(_ e: CanvasEvent) { interaction.frame = PlateFrame(rect: CGRect(origin: .zero, size: canvas)); interaction.showsHandles = model.isPosing; interaction.handle(e) }
+        /// A drag along a line, as steps of a trackpad.
+        func drag(from a: CGPoint, by d: CGSize, in seconds: Double) async {
+            var last = a
+            demo.isDown = true
+            touch(.dragBegan(a))
+            await demo.glide(seconds) { t in
+                let p = CGPoint(x: a.x + d.width * t, y: a.y + d.height * t)
+                touch(.dragMoved(p, CGSize(width: p.x - last.x, height: p.y - last.y)))
+                (last, demo.pointer) = (p, p)
+            }
+            touch(.dragEnded)
+            demo.isDown = false
+        }
+        let closer = (shift: -0.16, zoom: 0.62)
+        func settled() async { await demo.rest(0.1); while drapery.progress != nil { await demo.rest(0.05) } }
+        func at(_ h: PoseHandle) -> CGPoint {
+            guard let p = model.poseHandles.first(where: { $0.handle == h })?.place, let q = Projector(model.spec.camera).project(p) else { return .zero }
+            return PlateFrame(rect: CGRect(origin: .zero, size: canvas)).view(q)
+        }
+
+        switch scene {
+        case "perspective":
+            model.edit { $0.camera.orbit(yaw: -0.36, pitch: 0.03) }
+            await demo.begin()
+            await drag(from: CGPoint(x: canvas.width * 0.68, y: canvas.height * 0.82), by: CGSize(width: -canvas.width * 0.17, height: -14), in: 4.2)
+        case "light":
+            (model.showsHorizon, model.showsConvergence, panel, model.selection) = (false, false, .light, nil)
+            func light(_ t: Double) { let a = (205 - 175 * t).radians; model.moveLight(to: V2(cos(a), sin(a)) * 0.62) }
+            model.beginEditing()
+            light(0)
+            await demo.begin()
+            await demo.glide(2.5) { t in
+                light(t)
+                if let pad = demo.places["pad"], case .lamp(let p, _, _) = model.light?.kind {
+                    let q = LightDome.pad(p - model.spec.camera.target, model.spec.camera)
+                    demo.pointer = CGPoint(x: pad.midX + q.x * pad.width / 2, y: pad.midY + q.y * pad.height / 2)
+                    demo.isDown = true
+                }
+            }
+            model.endEditing()
+            (demo.pointer, demo.isDown) = (nil, false)
+            (model.look, panel) = (.lines, nil)
+        case "pose":
+            model.showsBalance = false
+            let id = model.selection
+            model.setShape(BodyPreset.all.first { $0.id == "toned.man" }?.shape ?? BodyShape())
+            drapery.choose(id, .skirt, model.spec)
+            (drapery.size, drapery.colour) = (0.75, .cobalt)
+            drapery.drape(model)
+            await settled()
+            (model.selection, panel) = (id, nil)
+            await demo.rest(0.2)
+            // Closer than the lab goes by itself, on the part that moves.
+            model.setView(aspect: canvas.width / canvas.height, shift: V2(0, closer.shift), zoom: closer.zoom)
+            await demo.begin()
+            await demo.rest(0.2)
+            await demo.point(at: at(.hand(.right)), in: 0.5)
+            await demo.press { touch(.tap(at(.hand(.right)))) }
+            await demo.point(at: at(.elbow(.right)), in: 0.45)
+            await drag(from: at(.elbow(.right)), by: CGSize(width: -58, height: -78), in: 1.3)
+            await demo.point(at: at(.hand(.left)), in: 0.4)
+            await drag(from: at(.hand(.left)), by: CGSize(width: 190, height: -330), in: 1.5)
+        case "drape":
+            (model.showsHorizon, model.showsConvergence, panel) = (false, false, nil)
+            for f in Drapery.solids(model.spec) { drapery.choose(f.id, nil, model.spec); drapery.drape(model); await settled() }
+            for _ in 0..<4 { model.undo() }
+            model.selection = nil
+            await demo.begin()
+            // One cloth on every beat of the music.
+            await demo.rest(0.3)
+            for _ in 0..<4 { model.redo(); await demo.rest(0.3) }
+            await drag(from: CGPoint(x: canvas.width * 0.6, y: canvas.height * 0.85), by: CGSize(width: canvas.width * 0.13, height: -10), in: 2.1)
+        default: break
+        }
     }
     #endif
 

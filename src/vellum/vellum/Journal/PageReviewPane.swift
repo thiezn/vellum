@@ -39,9 +39,31 @@ struct PageReviewPane: View {
                 if let i = UserDefaults.standard.string(forKey: "item").flatMap(Int.init) { chosen = i }
                 #endif
             }
+            #if DEBUG && os(macOS)
+            .task { await act() }
+            #endif
             .onChange(of: chosen) { look() }
             .onChange(of: goesCloser) { look() }
     }
+
+    #if DEBUG && os(macOS)
+    /// The App Store preview: one box alone, then the next one, which has something to improve.
+    private func act() async {
+        let demo = Demo.shared
+        guard demo.plays("page") else { return }
+        while reading == nil { await demo.rest(0.05) }
+        let first = max((reading?.improve.first?.id ?? 6) - 1, 0)
+        await demo.begin()
+        await demo.rest(0.45)
+        let p = demo.places["badge \(first)"] ?? .zero
+        await demo.point(at: CGPoint(x: p.midX, y: p.midY), in: 0.6)
+        await demo.press { chosen = first }
+        await demo.rest(1.0)
+        let q = demo.places["after"] ?? .zero
+        await demo.point(at: CGPoint(x: q.midX, y: q.midY), in: 0.5)
+        await demo.press { step(1) }
+    }
+    #endif
 
     private func look() {
         guard !zoom.isLocked else { return }
@@ -117,6 +139,7 @@ struct PageReviewPane: View {
                 Image(systemName: symbol(i)).font(.system(size: 11, weight: .bold)).foregroundStyle(.white).frame(width: 20, height: 20).background(colour(i), in: .circle).overlay { Circle().stroke(.white, lineWidth: 1.2) }.padding(4).contentShape(.circle)
             }
             .buttonStyle(.plain)
+            .demoPlace("badge \(i.id)")
             .position(x: p.x + 4, y: p.y - 4)
             .accessibilityLabel("\(reading?.noun.one.capitalized ?? "") \(i.id + 1), \(i.title)")
         }
@@ -155,7 +178,7 @@ struct PageReviewPane: View {
                 } else { HStack(spacing: 10) { ProgressView().controlSize(.small); Text("Reading your page") }.foregroundStyle(Theme.quiet) }
             }
             .frame(maxWidth: 760, minHeight: 92, alignment: .leading)
-            Button("After", systemImage: "chevron.right") { step(1) }.keyboardShortcut(.rightArrow, modifiers: []).disabled(listed.isEmpty)
+            Button("After", systemImage: "chevron.right") { step(1) }.keyboardShortcut(.rightArrow, modifiers: []).disabled(listed.isEmpty).demoPlace("after")
         }
         .labelStyle(.iconOnly).buttonStyle(.glass)
         .padding(.horizontal, 14).padding(.vertical, 12)

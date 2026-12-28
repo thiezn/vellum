@@ -31,7 +31,7 @@ struct LightPanel: View {
             if let light = model.light {
                 let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
                 row {
-                    DomePad(model: model, light: light).frame(width: isCompact ? 108 : 124, height: isCompact ? 108 : 124)
+                    DomePad(model: model, light: light).frame(width: isCompact ? 108 : 124, height: isCompact ? 108 : 124).demoPlace("pad")
                     VStack(spacing: 8) {
                         switch light.kind {
                         case .lamp(let p, let r, let lumens): lamp(light, p, r, lumens)

@@ -98,6 +98,7 @@ struct StepScrubber: View {
             }.onEnded { _ in isHolding = false })
         }
         .frame(height: 30)
+        .demoPlace("track")
         .accessibilityElement()
         .accessibilityLabel("Steps")
         .accessibilityValue("\(model.index + 1) of \(model.stages.count), \(stage?.title ?? "")\(model.beat.map { ", \($0.title)" } ?? "")")
