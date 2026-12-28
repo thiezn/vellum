@@ -1,56 +1,54 @@
+import Exercises
 import Journal
-import Interaction
 import SceneCore
-import StageEngine
 import SwiftData
 import SwiftUI
 
-/// The way in: scenes to explore and the plates kept from them.
+/// The studio: what to draw next, the topics, the labs and the learner's own work.
 struct StudioView: View {
-    enum Route: Hashable { case lab(LabStarter), plate(PlateRecord) }
     @State private var path: [Route]
+    @State private var showsCredits = false
     @Query(sort: \PlateRecord.created, order: .reverse) private var plates: [PlateRecord]
+    @Query(sort: \OwnDrill.created, order: .reverse) private var own: [OwnDrill]
+    @Query private var records: [PracticeRecord]
     @Environment(\.modelContext) private var context
+    @Environment(\.horizontalSizeClass) private var width
 
     init() {
         #if DEBUG
-        // Lets screenshots start at a given screen: -open lab:two
-        let open = UserDefaults.standard.string(forKey: "open")?.split(separator: ":").map(String.init) ?? []
-        if open.first == "lab", let s = LabStarter.all.first(where: { $0.id == open.last }) { _path = State(initialValue: [.lab(s)]); return }
-        #endif
+        _path = State(initialValue: Self.launchPath)
+        #else
         _path = State(initialValue: [])
+        #endif
     }
 
     #if DEBUG
-    /// Launch arguments for screenshots, such as -look lines -medium charcoal -show zones,rays -values 3 -day YES
-    private static func prepare(_ m: LabModel) {
-        let d = UserDefaults.standard, show = d.string(forKey: "show")?.split(separator: ",").map(String.init) ?? []
-        if let l = d.string(forKey: "look").flatMap(LabModel.Look.init) { m.look = l }
-        if let x = Medium.all.first(where: { $0.id == d.string(forKey: "medium") }) { m.medium = x }
-        if d.integer(forKey: "select") > 0 { m.selection = d.integer(forKey: "select") }
-        if d.bool(forKey: "day") { m.setDaylight(true) }
-        m.valueSteps = d.integer(forKey: "values")
-        m.showsCrossContours = show.contains("contours")
-        m.showsEdges = show.contains("edges")
-        m.showsLightRays = show.contains("rays")
-        m.showsZones = show.contains("zones")
-        if d.bool(forKey: "plain") { m.showsHorizon = false; m.showsConvergence = false }
+    /// Lets screenshots start at a given screen: -open lab:two, topic:form, concept:form.box, drill:form.box.1, mix
+    private static var launchPath: [Route] {
+        let open = UserDefaults.standard.string(forKey: "open")?.split(separator: ":").map(String.init) ?? []
+        guard let kind = open.first, let id = open.last else { return [] }
+        switch kind {
+        case "lab": return LabStarter.all.first { $0.id == id }.map { [.lab($0)] } ?? []
+        case "topic": return [.topic(id)]
+        case "concept": return [.concept(id)]
+        case "drill": return Course.drill(id).map { [.drill(DrillItem($0, seed: UInt64(max(UserDefaults.standard.integer(forKey: "seed"), 1))))] } ?? []
+        case "mix": return [.mix]
+        case "compare": return [.compare("lab." + id)]
+        default: return []
+        }
     }
     #endif
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Perspective").font(.studioTitle)
-                        Text("Move around a scene, see where its lines meet, then draw it on paper.").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 40) {
+                    if width == .compact { VStack(spacing: 14) { suggestion; mix } } else {
+                        HStack(spacing: 20) { suggestion; mix.frame(width: 270) }.frame(height: 280)
                     }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 260, maximum: 420), spacing: 20, alignment: .top)], spacing: 20) {
-                        ForEach(LabStarter.all) { s in
-                            NavigationLink(value: Route.lab(s)) { StarterCard(starter: s) }.buttonStyle(.plain)
-                        }
-                    }
+                    topics
+                    labs
+                    if !own.isEmpty { ownDrills }
                     plateSection
                 }
                 .padding(24)
@@ -62,27 +60,153 @@ struct StudioView: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .lab(let s):
-                    #if DEBUG
-                    LabView(title: s.title, scene: s.scene, panel: UserDefaults.standard.string(forKey: "panel").flatMap(LabView.Panel.init), stepsBack: UserDefaults.standard.bool(forKey: "back"), setUp: Self.prepare)
-                    #else
-                    LabView(title: s.title, scene: s.scene)
-                    #endif
-                case .plate(let p): PlateView(record: p)
+            .toolbar { ToolbarItem { Button("Credits", systemImage: "info.circle") { showsCredits = true } } }
+            .sheet(isPresented: $showsCredits) { CreditsView() }
+            .navigationDestination(for: Route.self) { $0.destination }
+        }
+    }
+
+    // MARK: What to draw next
+
+    private var suggestion: some View {
+        let s = records.progress.suggestion()
+        return NavigationLink(value: Route.drill(.fresh(s.drill))) {
+            let layout = width == .compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .center, spacing: 24))
+            layout {
+                PaperCard { DrillPreview(drill: s.drill, seed: 2) }.frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Draw next").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.sanguine)
+                    Text(s.drill.title).font(.studioTitle).multilineTextAlignment(.leading).minimumScaleFactor(0.7)
+                    Text(s.drill.goal).multilineTextAlignment(.leading)
+                    Text(s.reason).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.card, in: .rect(cornerRadius: 22))
+            .cardHover()
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var mix: some View {
+        let mix = records.progress.dailyMix(on: .now), done = Set(records.filter { Calendar.current.isDateInToday($0.date) }.map(\.drillID)), n = mix.count { done.contains($0.drill.id) }
+        return NavigationLink(value: Route.mix) {
+            VStack(alignment: .leading, spacing: 10) {
+                if width == .compact {
+                    HStack(spacing: 10) { ForEach(mix, id: \.drill.id) { preview($0.drill, $0.seed) } }
+                } else {
+                    Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+                        ForEach(0..<2) { row in GridRow { ForEach(mix.dropFirst(row * 2).prefix(2), id: \.drill.id) { preview($0.drill, $0.seed) } } }
+                    }
+                    .frame(maxHeight: .infinity)
+                }
+                Text("Today's mix").font(.cardTitle)
+                Text(n == mix.count ? "All done for today." : "One drill from every topic. \(n) of \(mix.count) done.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background(Theme.card, in: .rect(cornerRadius: 22))
+            .cardHover()
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func preview(_ d: Drill, _ seed: UInt64) -> some View { DrillPreview(drill: d, seed: seed).padding(3).aspectRatio(4 / 3, contentMode: .fit).sheetOfPaper().clipShape(.rect(cornerRadius: 6)) }
+
+    // MARK: Topics
+
+    /// The drawing that stands for each topic.
+    private static let covers = ["form": "form.objects.1", "perspective": "perspective.places.2", "light": "light.shadows.3", "composition": "composition.thumbnails.1"]
+
+    private var topics: some View {
+        let progress = records.progress
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("Topics").font(.studioSection)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 18, alignment: .top), count: width == .compact ? 2 : 4), alignment: .leading, spacing: 22) {
+                ForEach(Course.topics) { t in
+                    let done = t.concepts.reduce(0) { $0 + progress.level($1) }, all = t.concepts.count * 3
+                    NavigationLink(value: Route.topic(t.id)) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            PaperCard { if let d = Course.drill(Self.covers[t.id] ?? "") { DrillPreview(drill: d, seed: 4) } }
+                            Label(t.title, systemImage: t.symbol).font(.cardTitle)
+                            Text(t.summary).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                            ProgressView(value: Double(done), total: Double(all)).tint(Theme.sanguine).accessibilityLabel("\(done) of \(all) drills done")
+                        }
+                        .cardHover()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
                 }
             }
         }
     }
 
-    @ViewBuilder private var plateSection: some View {
+    // MARK: Labs
+
+    private var labs: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Your plates").font(.cardTitle)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Open lab").font(.studioSection)
+                Text("Build a scene, move the eye and the light, and freeze what you want to draw.").foregroundStyle(.secondary)
+            }
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 18) {
+                    ForEach(LabStarter.all) { s in
+                        NavigationLink(value: Route.lab(s)) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                PaperCard { ScenePreview(scene: s.scene) }
+                                Text(s.title).font(.cardTitle)
+                                Text(s.idea).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                            }
+                            .frame(width: 220)
+                            .cardHover()
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+        }
+    }
+
+    // MARK: Own work
+
+    private var ownDrills: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Your drills").font(.studioSection)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 158, maximum: 260), spacing: 16, alignment: .top)], alignment: .leading, spacing: 18) {
+                ForEach(own) { o in
+                    if let scene = o.scene, let base = Course.drill(o.basedOn) {
+                        NavigationLink(value: Route.drill(DrillItem(own: o.title, scene: scene, basedOn: base))) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                PaperCard { ScenePreview(scene: scene, showsGuide: false) }
+                                Text(o.title).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                            }
+                            .cardHover()
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .contextMenu { Button("Delete", systemImage: "trash", role: .destructive) { context.delete(o) } }
+                    }
+                }
+            }
+        }
+    }
+
+    private var plateSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Your plates").font(.studioSection)
             if plates.isEmpty {
-                Text("Freeze a view in any scene and it is kept here to draw from.").foregroundStyle(.secondary)
+                Text("Freeze a view in the lab and it is kept here to draw from.").foregroundStyle(.secondary)
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 240), spacing: 16, alignment: .top)], spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 158, maximum: 240), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
                     ForEach(plates) { p in
                         NavigationLink(value: Route.plate(p)) { PlateCard(record: p) }
                             .buttonStyle(.plain)
@@ -91,25 +215,6 @@ struct StudioView: View {
                 }
             }
         }
-    }
-}
-
-private struct StarterCard: View {
-    let starter: LabStarter
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ScenePreview(scene: starter.scene)
-                .aspectRatio(4 / 3, contentMode: .fit)
-                .background(Theme.ink.opacity(0.035))
-                .clipShape(.rect(cornerRadius: 14))
-            Text(starter.title).font(.cardTitle)
-            Text(starter.idea).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.leading)
-        }
-        .contentShape(.rect)
-        #if os(iOS)
-        .hoverEffect(.lift)
-        #endif
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -135,4 +240,4 @@ private struct PlateCard: View {
     }
 }
 
-#Preview { StudioView().modelContainer(for: PlateRecord.self, inMemory: true) }
+#Preview { StudioView().modelContainer(for: JournalSchema.models, inMemory: true) }

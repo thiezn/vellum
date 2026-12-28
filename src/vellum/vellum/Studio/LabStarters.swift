@@ -1,3 +1,4 @@
+import Exercises
 import SceneCore
 
 /// Scenes to begin from in the perspective lab.
@@ -6,6 +7,9 @@ struct LabStarter: Identifiable, Hashable {
     let title: String
     let idea: String
     let scene: SceneSpec
+    var overlays: [Overlay] = [.horizon, .convergence]
+    /// The drill this scene comes from, if any. Its steps go with it when the scene is saved as an own drill.
+    var drillID: String?
 
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }

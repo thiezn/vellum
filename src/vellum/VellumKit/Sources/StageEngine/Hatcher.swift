@@ -108,6 +108,11 @@ public struct Hatcher: Sendable {
         lines(Layer(turn: 0, spacing: spacing, from: 0.5, to: 1, touch: 0.55), seed: seed) { i, _ in field.isShaded(i) ? 0.62 : 0 }
     }
 
+    /// An even tone wherever the lightness passes a test.
+    public func flat(spacing: Double, turn: Double, seed: UInt64 = 1, only accepts: (Int) -> Bool = { _ in true }, where isDark: (Double) -> Bool) -> [Stroke] {
+        lines(Layer(turn: turn, spacing: spacing, from: 0.5, to: 1, touch: 0.5), seed: seed) { i, _ in accepts(i) && isDark(Double(field.lightness[i])) ? 0.6 : 0 }
+    }
+
     /// Evenly spaced lines through a direction field (after Jobard and Lefer, 1997).
     private func lines(_ layer: Layer, seed: UInt64, tone: (Int, V2) -> Double) -> [Stroke] {
         let scale = FrameSpec.markScale(aspect: field.aspect)

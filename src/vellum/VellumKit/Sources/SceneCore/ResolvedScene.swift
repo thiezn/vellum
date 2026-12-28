@@ -33,6 +33,10 @@ public struct ResolvedScene: Sendable {
     /// Index into `forms` for each triangle.
     public let formOfTriangle: [Int32]
     public let bvh: BVH
+    /// Largest side of the box around all forms, without the ground.
+    public let extent: Double
+    /// How far to lift a ray off a surface, so that it does not hit where it starts. Follows the size of the scene, from a mug to a room.
+    public var lift: Double { 0.0015 * (extent / 2).clamped(0.02, 1) }
 
     public init(_ spec: SceneSpec, extra: [ResolvedForm] = [], detail: Int = 96) {
         self.spec = spec
@@ -48,6 +52,8 @@ public struct ResolvedScene: Sendable {
             forms.append(ResolvedForm(id: Self.groundID, name: "Ground", mesh: g, material: spec.environment.ground))
         }
         self.forms = forms
+        let boxes = forms.filter { $0.id != Self.groundID && !$0.mesh.positions.isEmpty }.map(\.mesh.bounds)
+        extent = boxes.isEmpty ? 2 : Double((boxes.map(\.max).reduce(boxes[0].max, simd_max) - boxes.map(\.min).reduce(boxes[0].min, simd_min)).max())
         var all = Mesh(), owner: [Int32] = []
         for (i, f) in forms.enumerated() {
             all.append(f.mesh)

@@ -26,7 +26,11 @@ public struct LightAnalysis: Sendable {
         }
     }
 
-    public struct Mark: Sendable, Hashable { public var zone: Zone; public var anchor: V2 }
+    public struct Mark: Sendable, Hashable {
+        public var zone: Zone
+        public var anchor: V2
+        public var callout: Callout { Callout(anchor: anchor, text: zone.title, detail: zone.explanation) }
+    }
     public let marks: [Mark]
 
     public init(_ scene: ResolvedScene, _ field: LightField, formID: Int) {
@@ -72,7 +76,7 @@ public struct LightAnalysis: Sendable {
         marks = found
     }
 
-    public var callouts: [Callout] { marks.map { Callout(anchor: $0.anchor, text: $0.zone.title, detail: $0.zone.explanation) } }
+    public var callouts: [Callout] { marks.map(\.callout) }
 }
 
 /// How sharply value changes across an edge.

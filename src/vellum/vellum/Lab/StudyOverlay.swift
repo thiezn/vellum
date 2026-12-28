@@ -58,23 +58,23 @@ struct StudyOverlay: View {
     }
 }
 
-/// Names of the zones of light. Tap one to read what it is.
-struct ZoneLabels: View {
-    let marks: [LightAnalysis.Mark]
+/// Names attached to places in a picture. Tap one to read what it is.
+struct CalloutLabels: View {
+    let callouts: [Callout]
     let frame: PlateFrame
     /// The part of the canvas that no control covers.
     let free: CGRect
-    @State private var open: LightAnalysis.Zone?
-    @State private var sizes: [LightAnalysis.Zone: CGSize] = [:]
+    @State private var open: Int?
+    @State private var sizes: [String: CGSize] = [:]
 
     var body: some View {
-        let anchors = marks.map { m in frame.view(m.anchor) }.map { V2($0.x, $0.y) }
+        let anchors = callouts.map { m in frame.view(m.anchor) }.map { V2($0.x, $0.y) }
         let middle = anchors.isEmpty ? V2.zero : anchors.reduce(.zero, +) / Double(anchors.count)
-        let tags = marks.map { m in sizes[m.zone].map { V2($0.width, $0.height) } ?? V2(110, 30) }
+        let tags = callouts.map { m in sizes[m.text].map { V2($0.width, $0.height) } ?? V2(110, 30) }
         let places = LabelLayout.place(anchors, sizes: tags, around: middle, in: V2(free.minX + 8, free.minY), V2(free.maxX - 8, free.maxY), reach: 30)
         ZStack(alignment: .topLeading) {
             Canvas { context, _ in
-                for i in marks.indices {
+                for i in callouts.indices {
                     let a = CGPoint(x: anchors[i].x, y: anchors[i].y), b = CGPoint(x: places[i].x, y: places[i].y)
                     let line = Path { $0.move(to: a); $0.addLine(to: b) }
                     context.stroke(line, with: .color(.white.opacity(0.8)), lineWidth: 3)
@@ -86,25 +86,25 @@ struct ZoneLabels: View {
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-            ForEach(Array(marks.enumerated()), id: \.element.zone) { i, m in
-                Button { open = m.zone } label: {
-                    Text(m.zone.title).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
+            ForEach(Array(callouts.enumerated()), id: \.offset) { i, m in
+                Button { open = i } label: {
+                    Text(m.text).font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink)
                         .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(Theme.paper, in: .capsule)
                         .overlay { Capsule().stroke(Theme.ink.opacity(0.35)) }
                 }
                 .buttonStyle(.plain)
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { sizes[m.zone] = $0 }
-                .popover(isPresented: Binding { open == m.zone } set: { if !$0 { open = nil } }) {
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { sizes[m.text] = $0 }
+                .popover(isPresented: Binding { open == i } set: { if !$0 { open = nil } }) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(m.zone.title).font(.headline)
-                        Text(m.zone.explanation).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        Text(m.text).font(.headline)
+                        if !m.detail.isEmpty { Text(m.detail).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
                     }
                     .padding()
                     .frame(width: 280)
                     .presentationCompactAdaptation(.popover)
                 }
-                .accessibilityHint(m.zone.explanation)
+                .accessibilityHint(m.detail)
                 .position(x: places[i].x, y: places[i].y)
             }
         }

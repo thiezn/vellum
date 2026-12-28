@@ -78,6 +78,8 @@ public enum FormShape: Codable, Hashable, Sendable {
     case bentCylinder(radius: Double, height: Double, degrees: Double)
     case torus(radius: Double, tube: Double, degrees: Double)
     case lathe(profile: [ProfilePoint])
+    /// An everyday object at its real size.
+    case prop(PropKind)
 }
 
 public struct FormSpec: Codable, Hashable, Sendable, Identifiable {

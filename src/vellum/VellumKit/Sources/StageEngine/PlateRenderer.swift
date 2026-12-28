@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import SceneCore
 import simd
@@ -37,7 +38,35 @@ public enum PlateRenderer {
         return path
     }
 
-    public static func image(_ strokes: [Stroke], aspect: Double, height: Int, background: CGImage? = nil) -> CGImage? {
+    /// Name tags with a leader to the place they name.
+    public static func draw(_ callouts: [Callout], in context: CGContext, rect: CGRect, fontSize: Double? = nil) {
+        guard !callouts.isEmpty else { return }
+        let size = fontSize ?? max(8, rect.height * 0.028), font = CTFontCreateUIFontForLanguage(.system, size, nil)!
+        let lines = callouts.map { CTLineCreateWithAttributedString(NSAttributedString(string: $0.text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font, NSAttributedString.Key(kCTForegroundColorAttributeName as String): graphite])) }
+        let sizes = lines.map { V2(CTLineGetTypographicBounds($0, nil, nil, nil) + size * 0.9, size * 1.6) }
+        let origin = V2(rect.minX, rect.minY), anchors = callouts.map { origin + $0.anchor * rect.height }
+        let middle = anchors.reduce(V2.zero, +) / Double(anchors.count)
+        let places = LabelLayout.place(anchors, sizes: sizes, around: middle, in: origin + 4, V2(rect.maxX, rect.maxY) - 4, reach: size * 1.4)
+        for (i, line) in lines.enumerated() {
+            let c = places[i], a = anchors[i], box = CGRect(x: c.x - sizes[i].x / 2, y: c.y - sizes[i].y / 2, width: sizes[i].x, height: sizes[i].y)
+            context.setStrokeColor(graphite.copy(alpha: 0.6)!)
+            context.setLineWidth(size * 0.06)
+            context.strokeLineSegments(between: [CGPoint(x: a.x, y: a.y), CGPoint(x: c.x, y: c.y)])
+            context.setFillColor(graphite)
+            context.fillEllipse(in: CGRect(x: a.x - size * 0.15, y: a.y - size * 0.15, width: size * 0.3, height: size * 0.3))
+            context.setFillColor(paper.copy(alpha: 0.92)!)
+            context.addPath(CGPath(roundedRect: box, cornerWidth: size * 0.5, cornerHeight: size * 0.5, transform: nil))
+            context.drawPath(using: .fillStroke)
+            context.saveGState()
+            context.translateBy(x: box.minX + size * 0.45, y: c.y + size * 0.34)
+            context.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+            context.textPosition = .zero
+            CTLineDraw(line, context)
+            context.restoreGState()
+        }
+    }
+
+    public static func image(_ strokes: [Stroke], aspect: Double, height: Int, background: CGImage? = nil, callouts: [Callout] = []) -> CGImage? {
         let w = Int((Double(height) * aspect).rounded())
         guard let c = CGContext(data: nil, width: w, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         let rect = CGRect(x: 0, y: 0, width: w, height: height)
@@ -47,6 +76,7 @@ public enum PlateRenderer {
         c.translateBy(x: 0, y: Double(height))
         c.scaleBy(x: 1, y: -1)
         draw(strokes, in: c, rect: rect)
+        draw(callouts, in: c, rect: rect)
         return c.makeImage()
     }
 }

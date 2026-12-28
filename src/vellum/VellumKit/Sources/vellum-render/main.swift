@@ -4,7 +4,9 @@ import ImageIO
 import Renderer
 import SceneCore
 import StageEngine
+import Exercises
 import UniformTypeIdentifiers
+import simd
 
 // Headless rendering for looking at results: vellum-render <what> <output folder>
 let arguments = CommandLine.arguments
@@ -89,6 +91,68 @@ case "tone":
         let media = try MediaRenderer()
         for m in Medium.all {
             save(try await media.image([DrawingLayer(hatch + drawing.visible(lines))], medium: m, aspect: aspect, height: 900), "media-\(name)-\(m.id)")
+        }
+    }
+case "pack-props":
+    // vellum-render pack-props <output folder> <folder with USDZ files>: turns the props into compact meshes for the app.
+    let source = URL(filePath: arguments[3])
+    for kind in PropKind.allCases {
+        guard let name = kind.assetName else { continue }
+        let mesh = try loadUSD(source.appending(path: name + ".usdz")).centred
+        try mesh.packed.write(to: folder.appending(path: name + ".vmesh"))
+        print(name, mesh.positions.count, "corners", mesh.triangleCount, "triangles", mesh.bounds.max - mesh.bounds.min)
+    }
+case "props":
+    for (k, kind) in PropKind.allCases.enumerated() {
+        var s = SceneSpec(lights: SceneSpec.basicForms.lights)
+        var f = FormSpec(id: 1, name: kind.title, shape: .prop(kind), transform: Transform(rotation: Transform.yaw(k == 3 ? -30 : 25)))
+        f.restOnGround()
+        let size = f.shape.size, reach = size.max()
+        s.forms = [f]
+        s.camera = CameraSpec(position: V3(0, size.y / 2 + reach * 1.3, reach * 3.2), target: V3(0, size.y / 2, 0), focalLength: 60)
+        s.camera.frame.aspect = 1
+        if case .lamp(_, let r, let l) = s.lights[0].kind { s.lights[0].kind = .lamp(position: V3(-2.6, 3.4, 2.4) * reach, radius: r * reach, lumens: l * reach * reach) }
+        var inside = s
+        inside.forms = kind.primitives.map { p in
+            var q = p
+            q.transform.position = f.transform.point(p.transform.position)
+            q.transform.quaternion = f.transform.quaternion * p.transform.quaternion
+            return q
+        }
+        let d = time(kind.title) { LineDrawing(ResolvedScene(s)) }, lines = d.extractor.outlines()
+        let under = LineDrawing(ResolvedScene(inside)), basic = under.extractor.outlines()
+        let green = under.hidden(basic) + under.visible(basic).map { var t = $0; t.strength = 0.5; t.weight = 0.6; return t }
+        save(PlateRenderer.image(d.visible(lines), aspect: 1, height: 600), "prop-\(kind.rawValue)")
+        save(PlateRenderer.image(green + d.visible(lines).map { var t = $0; t.strength = 0.35; return t }, aspect: 1, height: 600), "prop-\(kind.rawValue)-forms")
+    }
+case "stages":
+    var still = SceneSpec.basicForms
+    let table: [(PropKind, V3, Double)] = [(.jug, V3(-0.12, 0, -0.05), 20), (.mug, V3(0.13, 0, 0.1), -40), (.books, V3(0.28, 0, -0.22), 65)]
+    still.forms = table.enumerated().map { i, t in
+        var f = FormSpec(id: i + 1, name: t.0.title, shape: .prop(t.0), transform: Transform(position: t.1, rotation: Transform.yaw(t.2)))
+        f.restOnGround()
+        return f
+    }
+    still.lights[0].kind = .lamp(position: V3(-0.9, 1.1, 0.7), radius: 0.05, lumens: 700)
+    still.camera = CameraSpec(position: V3(0.1, 0.55, 1.35), target: V3(0.06, 0.1, 0), focalLength: 60)
+    for (name, spec) in [("basic", SceneSpec.basicForms), ("still", still)] {
+        let b = time("prepare \(name)") { StageBuilder(spec) }
+        for (i, kind) in StageKind.allCases.enumerated() {
+            let s = time(kind.rawValue) { b.stage(kind) }
+            save(PlateRenderer.image(s.strokes, aspect: spec.camera.frame.aspect, height: 600), "stage-\(name)-\(i)")
+        }
+    }
+case "drill":
+    // drill <folder> <seed> <id>...: every stage over a ghost of the ones before, and the shaded scene.
+    let seed = UInt64(CommandLine.arguments[3]) ?? 1
+    for id in CommandLine.arguments.dropFirst(4) {
+        guard let d = Course.drill(id) else { print("no drill \(id)"); continue }
+        let s = Generator.scene(d, seed: seed), check = Check(s, d), b = StageBuilder(s)
+        if check.cost > 0 { print("\(id): \(check.problems)") }
+        var ghost: [Stroke] = []
+        for (i, stage) in b.stages(d.stages).enumerated() {
+            save(PlateRenderer.image(ghost.map { var g = $0; g.strength *= 0.35; return g } + stage.strokes, aspect: s.camera.frame.aspect, height: 600, callouts: stage.callouts), "drill-\(id)-\(i)")
+            if d.stages[i].staysOnSheet { ghost += stage.strokes }
         }
     }
 default:

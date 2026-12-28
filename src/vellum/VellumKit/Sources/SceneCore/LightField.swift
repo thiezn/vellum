@@ -49,7 +49,8 @@ public struct LightField: Sendable {
         let key = lights.indices.max { Colour.luminance(lights[$0].illuminance(at: target)) < Colour.luminance(lights[$1].illuminance(at: target)) }
         let ambient = scene.spec.ambientLuminance.float, gain = scene.spec.exposureGain.float
         let albedo = scene.forms.map { $0.material.albedo.float }
-        let weights = Colour.luminanceWeights.float
+        let coats = scene.forms.map { (gloss: Float($0.material.gloss), blur: Float($0.material.roughness * $0.material.roughness)) }
+        let weights = Colour.luminanceWeights.float, lift = Float(scene.lift / 2)
         // Even directions over the unit square (R2 sequence).
         let even = (0..<256).map { SIMD2<Float>(Float((0.5 + 0.7548776662 * Double($0)).truncatingRemainder(dividingBy: 1)), Float((0.5 + 0.5698402910 * Double($0)).truncatingRemainder(dividingBy: 1))) }
 
@@ -58,12 +59,12 @@ public struct LightField: Sendable {
         // Without a key light nothing is in its shadow.
         var facing = [Float](repeating: key == nil ? 1 : 0, count: count), visibility = facing
         var blocker = [Int32](repeating: -1, count: count)
-        var direct = [F3](repeating: .zero, count: count), indirect = direct
+        var direct = [F3](repeating: .zero, count: count), indirect = direct, mirrored = direct
 
         struct Out: @unchecked Sendable {
             var form, blocker: UnsafeMutablePointer<Int32>
             var depth, facing, visibility: UnsafeMutablePointer<Float>
-            var normal, position, direct, indirect: UnsafeMutablePointer<F3>
+            var normal, position, direct, indirect, mirrored: UnsafeMutablePointer<F3>
         }
 
         /// Light arriving at a surface from all lamps and the sun: illuminance / π.
@@ -94,8 +95,8 @@ public struct LightField: Sendable {
                         let radius = spread * r.x.squareRoot(), angle = 2 * Float.pi * r.y
                         let dir = normalize(axis + u * (cos(angle) * radius) + v * (sin(angle) * radius))
                         let cosine = dot(n, dir)
-                        let start = p + n * 0.0008
-                        if let hit = scene.bvh.closestHit(origin: start, direction: dir, minDistance: 1e-4, maxDistance: reach) {
+                        let start = p + n * lift
+                        if let hit = scene.bvh.closestHit(origin: start, direction: dir, minDistance: 1e-5, maxDistance: reach) {
                             blockedBy = scene.formOfTriangle[hit.triangle]
                         } else {
                             open += 1
@@ -113,8 +114,8 @@ public struct LightField: Sendable {
         normal.withUnsafeMutableBufferPointer { normal in position.withUnsafeMutableBufferPointer { position in
         facing.withUnsafeMutableBufferPointer { facing in visibility.withUnsafeMutableBufferPointer { visibility in
         blocker.withUnsafeMutableBufferPointer { blocker in direct.withUnsafeMutableBufferPointer { direct in
-        indirect.withUnsafeMutableBufferPointer { indirect in
-            let out = Out(form: form.baseAddress!, blocker: blocker.baseAddress!, depth: depth.baseAddress!, facing: facing.baseAddress!, visibility: visibility.baseAddress!, normal: normal.baseAddress!, position: position.baseAddress!, direct: direct.baseAddress!, indirect: indirect.baseAddress!)
+        indirect.withUnsafeMutableBufferPointer { indirect in mirrored.withUnsafeMutableBufferPointer { mirrored in
+            let out = Out(form: form.baseAddress!, blocker: blocker.baseAddress!, depth: depth.baseAddress!, facing: facing.baseAddress!, visibility: visibility.baseAddress!, normal: normal.baseAddress!, position: position.baseAddress!, direct: direct.baseAddress!, indirect: indirect.baseAddress!, mirrored: mirrored.baseAddress!)
             DispatchQueue.concurrentPerform(iterations: h) { y in
                 for x in 0..<w {
                     let i = y * w + x
@@ -136,6 +137,20 @@ public struct LightField: Sendable {
                         out.visibility[i] = open
                         out.blocker[i] = by
                     }
+                    // A glossy coat mirrors the lamps. It is kept apart, because the coat has no colour of its own.
+                    let coat = coats[Int(f)]
+                    if coat.gloss > 0 {
+                        let m = d - n * (2 * dot(d, n)), fresnel = 0.04 + 0.96 * pow(1 - max(-dot(d, n), 0), 5)
+                        for l in lights {
+                            let to = l.isSun ? l.place.float : l.place.float - p, dist = simd_length(to), axis = to / dist
+                            let spread = l.isSun ? Float(l.radius) : Float(l.radius) / dist, angle = acos(min(dot(m, axis), 1))
+                            // Roughness widens the image and thins it out by as much.
+                            let width = spread + 1.4 * coat.blur
+                            guard angle < width, dot(n, axis) > 0, !scene.bvh.isBlocked(origin: p + n * lift, direction: axis, maxDistance: l.isSun ? 1000 : dist - Float(l.radius)) else { continue }
+                            let luminance = l.isSun ? l.strength.float / (.pi * spread * spread) : l.strength.float
+                            out.mirrored[i] += luminance * (fresnel * coat.gloss * (spread / width) * (spread / width))
+                        }
+                    }
                     // One gathered bounce, plus the even surroundings beyond it.
                     var gathered = F3.zero
                     let u = normalize(abs(n.y) < 0.9 ? cross(F3(0, 1, 0), n) : cross(F3(1, 0, 0), n)), v = cross(n, u)
@@ -144,7 +159,7 @@ public struct LightField: Sendable {
                         r -= r.rounded(.down)
                         let radius = r.x.squareRoot(), angle = 2 * Float.pi * r.y
                         let dir = u * (cos(angle) * radius) + v * (sin(angle) * radius) + n * (1 - r.x).squareRoot()
-                        if let b = scene.bvh.closestHit(origin: p + n * 0.0008, direction: dir) {
+                        if let b = scene.bvh.closestHit(origin: p + n * lift, direction: dir) {
                             var bn = scene.normal(at: b)
                             if dot(bn, dir) > 0 { bn = -bn }
                             let q = p + dir * b.distance
@@ -155,7 +170,7 @@ public struct LightField: Sendable {
                     out.indirect[i] = gathered / Float(quality.bounceSamples)
                 }
             }
-        } } } } } } } } }
+        } } } } } } } } } }
 
         self.form = form
         self.depth = depth
@@ -172,7 +187,7 @@ public struct LightField: Sendable {
         let wall = (lights.reduce(scene.spec.ambientLuminance * .pi) { $0 + $1.illuminance(at: target) * 0.3 } * scene.spec.environment.ground.albedo / .pi).float
         self.indirect = smoothIndirect.map { dot($0 * gain, weights) }
         self.lightness = (0..<count).map { i in
-            let light = form[i] < 0 ? wall : (smoothDirect[i] + smoothIndirect[i]) * albedo[Int(form[i])]
+            let light = form[i] < 0 ? wall : (smoothDirect[i] + smoothIndirect[i]) * albedo[Int(form[i])] + mirrored[i]
             return Float(Colour.lightness(Double(min(dot(light * gain, weights), 1))))
         }
     }

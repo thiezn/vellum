@@ -54,8 +54,8 @@ public struct LineExtractor: Sendable {
     public func shadowEdges(of light: ResolvedLight) -> [TracedLine] {
         let toLight: (V3) -> V3 = { p in light.isSun ? light.place : normalize(light.place - p) }
         func isLit(_ p: V3, _ n: V3) -> Bool {
-            let start = p + n * 0.0015
-            return !scene.bvh.isBlocked(origin: start.float, direction: toLight(start).float, maxDistance: light.isSun ? 1000 : Float(max(distance(start, light.place) - light.radius, 0.001)))
+            let start = p + n * scene.lift
+            return !scene.bvh.isBlocked(origin: start.float, direction: toLight(start).float, maxDistance: light.isSun ? 1000 : Float(max(distance(start, light.place) - light.radius, 1e-4)))
         }
         var out: [TracedLine] = []
         for i in scene.forms.indices {
@@ -65,7 +65,7 @@ public struct LineExtractor: Sendable {
                 // Fine enough steps that the plotted edge stays smooth on a distant surface.
                 var samples: [Sample] = []
                 for (a, b) in zip(curve, curve.dropFirst()) {
-                    let n = max(1, Int((distance(a.position, b.position) / 0.01).rounded(.up)))
+                    let n = max(1, Int((distance(a.position, b.position) / (0.005 * scene.extent.clamped(0.05, 2))).rounded(.up)))
                     for k in (samples.isEmpty ? 0 : 1)...min(n, 400) {
                         let t = Double(k) / Double(min(n, 400))
                         samples.append(Sample(position: mix(a.position, b.position, t: t), normal: normalize(mix(a.normal, b.normal, t: t)), isFacing: true))
@@ -86,12 +86,12 @@ public struct LineExtractor: Sendable {
                 for s in samples {
                     guard isLit(s.position, s.normal) else { flushTurn(); flushCast(); continue }
                     if isSmooth { turn.append(s) }
-                    let start = s.position + s.normal * 0.0015, away = -toLight(s.position)
+                    let start = s.position + s.normal * scene.lift, away = -toLight(s.position)
                     guard let hit = scene.bvh.closestHit(origin: start.float, direction: away.float, maxDistance: 60) else { flushCast(); continue }
                     let form = Int(scene.formOfTriangle[hit.triangle]), q = start + away * Double(hit.distance)
                     var n = scene.normal(at: hit).double
                     if dot(n, away) > 0 { n = -n }
-                    if form != receiver || (cast.last.map { distance($0.position, q) > 0.12 || dot($0.normal, n) < 0.7 } ?? false) { flushCast() }
+                    if form != receiver || (cast.last.map { distance($0.position, q) > 0.06 * scene.extent.clamped(0.05, 2) || dot($0.normal, n) < 0.7 } ?? false) { flushCast() }
                     receiver = form
                     cast.append(Sample(position: q, normal: n, isFacing: dot(n, eye.toEye(from: q)) > 0))
                 }
@@ -306,6 +306,8 @@ public struct LineExtractor: Sendable {
             samples = Array(samples[cut...] + samples[1...cut])
             visible = Array(visible[cut...] + visible[1...cut])
         }
+        // Prepared meshes have coarse facets that would show as a wobble.
+        let isScanned = if case .prop(let k) = scene.forms[form].spec?.shape { k.assetName != nil } else { false }
         var out: [TracedLine] = [], start = 0
         for i in 1...visible.count where i == visible.count || visible[i] != visible[start] {
             let run = samples[max(start - 1, 0)..<i]
@@ -313,7 +315,7 @@ public struct LineExtractor: Sendable {
             // A visible speck is a numerical leftover, not a line.
             if points.pathLength > (visible[start] ? 0.012 : 0.004) {
                 points = points.resampled(spacing: 0.006)
-                if smooth { points = points.smoothed(passes: 3, closed: closed && run.count == samples.count) }
+                if smooth { points = points.smoothed(passes: isScanned ? 14 : 3, closed: closed && run.count == samples.count) }
                 let depth = run.reduce(0) { $0 + eye.depth($1.space.position) } / Double(run.count)
                 let normal = run.reduce(V3.zero) { $0 + $1.space.normal }
                 out.append(TracedLine(kind: kind, formID: scene.forms[form].id, isVisible: visible[start], points: points, depth: depth, normal: length(normal) > 1e-9 ? normalize(normal) : .yAxis))
@@ -327,7 +329,9 @@ public struct LineExtractor: Sendable {
         let scale = eye.worldHeight(atDepth: max(eye.depth(s.position), 0.1))
         let view = eye.toEye(from: s.position)
         // Lift the point off its own surface by a fraction of a line width.
-        let p = s.position + (normalize(s.normal) * 0.0016 + view * 0.0008) * scale
+        var p = s.position + (normalize(s.normal) * 0.0016 + view * 0.0008) * scale
+        // The edge on which a form stands is not hidden by the ground it touches.
+        if scene.spec.environment.hasGround, s.position.y > -1e-4 { p.y = max(p.y, 0.0002 * scale) }
         let reach = eye.isOrthographic ? 60 : distance(p, eye.origin)
         return scene.bvh.isBlocked(origin: p.float, direction: (eye.isOrthographic ? view : normalize(eye.origin - p)).float, maxDistance: Float(reach))
     }

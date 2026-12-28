@@ -204,3 +204,60 @@ import simd
         #expect(model.spec.camera.frame.offset == V2(0.05, 0.2))
     }
 }
+
+/// What is seen through the viewfinder is what goes on paper.
+@MainActor struct ViewfinderTests {
+    @Test func cropsWithoutChangingThePerspective() throws {
+        let m = LabModel(.basicForms)
+        m.setView(aspect: 1.6)
+        let v = Viewfinder(centre: V2(0.7, 0.55), height: 0.5, aspect: 0.75)
+        m.viewfinder = v
+        let whole = Projector(m.spec.camera), cut = Projector(m.framed.camera)
+        for f in m.spec.forms {
+            let a = try #require(whole.project(f.transform.position)), b = try #require(cut.project(f.transform.position))
+            #expect(distance((a - v.low) / v.height, b) < 1e-9)
+        }
+    }
+
+    /// A panel may push the picture aside, but never the forms out of it.
+    @Test func panelsKeepTheFormsInView() throws {
+        let m = LabModel(.basicForms)
+        m.setView(aspect: 1.7)
+        m.frameAll()
+        m.setView(aspect: 1.7, shift: m.reachable(V2(0.6, 0.5)))
+        let p = Projector(m.spec.camera), places = m.spec.forms.compactMap { p.project($0.transform.position) }
+        #expect(places.count == m.spec.forms.count)
+        #expect(places.allSatisfy { $0.x > 0 && $0.y > 0 && $0.x < 1.7 && $0.y < 1 })
+        #expect(m.shift.x > 0 && m.reachable(.zero) == .zero)
+    }
+
+    @Test func staysOnTheSubjectWhenAPanelOpens() throws {
+        let m = LabModel(.basicForms)
+        m.setView(aspect: 1.6)
+        m.viewfinder = Viewfinder(centre: V2(0.8, 0.5), height: 0.4, aspect: 1)
+        let form = m.spec.forms[0].transform.position
+        let before = try #require(Projector(m.framed.camera).project(form))
+        m.setView(aspect: 1.6, shift: V2(0.15, 0.08))
+        let after = try #require(Projector(m.framed.camera).project(form))
+        #expect(distance(before, after) < 1e-9)
+    }
+
+    @Test func movesAndResizesInsideThePicture() throws {
+        let m = LabModel(.basicForms), i = LabInteraction(m), start = m.spec.camera.position
+        m.setView(aspect: 1.5)
+        m.viewfinder = Viewfinder(centre: V2(0.75, 0.5), height: 0.4, aspect: 1)
+        i.frame = PlateFrame(rect: CGRect(x: 0, y: 0, width: 1500, height: 1000))
+        i.showsFinder = true
+        i.handle(.dragBegan(CGPoint(x: 750, y: 500)))
+        i.handle(.dragMoved(CGPoint(x: 5000, y: 500), CGSize(width: 4250, height: 0)))
+        i.handle(.dragEnded)
+        let moved = try #require(m.viewfinder)
+        #expect(abs(moved.high.x - 1.5) < 1e-9 && moved.height == 0.4)
+        i.handle(.dragBegan(CGPoint(x: moved.low.x * 1000, y: moved.low.y * 1000)))
+        i.handle(.dragMoved(CGPoint(x: 0, y: -400), .zero))
+        i.handle(.dragEnded)
+        let large = try #require(m.viewfinder)
+        #expect(large.low.y >= -1e-9 && abs(large.high.y - 0.7) < 1e-9 && abs(large.size.x / large.size.y - 1) < 1e-9)
+        #expect(m.spec.camera.position == start)
+    }
+}

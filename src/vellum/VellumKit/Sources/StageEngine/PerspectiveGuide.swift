@@ -83,3 +83,20 @@ public func clip(_ a: V2, _ b: V2, _ lo: V2, _ hi: V2) -> (V2, V2)? {
     }
     return t0 < t1 ? (a + d * t0, a + d * t1) : nil
 }
+
+extension PerspectiveGuide {
+    /// Vanishing points of the guided forms, numbered from left to right, the vertical one last.
+    public var namedPoints: [(name: String, axis: Int, point: V2)] {
+        var level: [(Int, V2)] = [], upright: [(Int, V2)] = []
+        for f in families {
+            guard let v = f.vanishing.point, !(level + upright).contains(where: { distance($0.1, v) < 0.01 }) else { continue }
+            var isLevel = false
+            if horizon.count > 1 {
+                let d = normalize(horizon[horizon.count - 1] - horizon[0])
+                isLevel = abs(cross2(v - horizon[0], d)) < 0.002 * max(1, distance(v, horizon[0]))
+            }
+            if isLevel { level.append((f.axis, v)) } else { upright.append((f.axis, v)) }
+        }
+        return (level.sorted { $0.1.x < $1.1.x } + upright).enumerated().map { ("VP \($0.offset + 1)", $0.element.0, $0.element.1) }
+    }
+}

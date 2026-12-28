@@ -43,6 +43,14 @@ import simd
     /// Lines, tone and analysis of the current view, one step behind while things move.
     public private(set) var study = Study()
 
+    /// A movable frame for composing. Nil while the whole canvas is the picture.
+    public var viewfinder: Viewfinder?
+    /// Guides drawn inside the viewfinder.
+    public var showsThirds = false
+    public var showsDiagonals = false
+    /// Where the picture's crop rests when no panel pushes it aside.
+    private let restingOffset: V2
+
     private var undoStack: [SceneSpec] = []
     private var redoStack: [SceneSpec] = []
     private var gestureStart: SceneSpec?
@@ -50,6 +58,7 @@ import simd
 
     public init(_ spec: SceneSpec, selection: Int? = nil) {
         self.spec = spec
+        restingOffset = spec.camera.frame.offset
         self.selection = selection ?? spec.forms.first?.id
         selectedLight = (spec.lights.first(where: \.isOn) ?? spec.lights.first)?.id
     }
@@ -80,10 +89,52 @@ import simd
     /// The picture's shape follows the window, and its middle the part of the window that no control covers.
     /// The shift slides the crop and leaves the perspective alone. Not an edit, so it cannot be undone.
     public func setView(aspect: Double, shift: V2 = .zero) {
-        guard aspect.isFinite, aspect > 0.1, abs(aspect - spec.camera.frame.aspect) > 1e-4 || distance(shift, spec.camera.frame.offset) > 1e-4 else { return }
+        let offset = restingOffset + shift
+        guard aspect.isFinite, aspect > 0.1, abs(aspect - spec.camera.frame.aspect) > 1e-4 || distance(offset, spec.camera.frame.offset) > 1e-4 else { return }
+        // The viewfinder keeps to its subject while the picture slides.
+        viewfinder?.centre -= (offset - spec.camera.frame.offset) / spec.camera.frame.scale
         spec.camera.frame.aspect = aspect
-        spec.camera.frame.offset = shift
+        spec.camera.frame.offset = offset
+        viewfinder = viewfinder?.inside(aspect)
         refreshStudy()
+    }
+
+    /// How far the picture is pushed aside now.
+    public var shift: V2 { spec.camera.frame.offset - restingOffset }
+
+    /// As much of a shift as leaves the forms in the picture.
+    public func reachable(_ shift: V2) -> V2 {
+        var camera = spec.camera
+        camera.frame.offset = restingOffset
+        let p = Projector(camera), places = spec.forms.flatMap(Self.corners).compactMap { p.project($0) }
+        guard let first = places.first else { return shift }
+        let lo = places.reduce(first) { simd_min($0, $1) }, hi = places.reduce(first) { simd_max($0, $1) }
+        // A positive shift moves the picture to the left and up.
+        func limit(_ s: Double, _ lo: Double, _ hi: Double, _ size: Double) -> Double {
+            s > 0 ? min(s, max(lo - 0.04, 0)) : max(s, min(hi - size + 0.04, 0))
+        }
+        return V2(limit(shift.x, lo.x, hi.x, p.aspect), limit(shift.y, lo.y, hi.y, 1))
+    }
+
+    /// Puts a viewfinder around the forms, as the picture stands now.
+    public func placeViewfinder() {
+        let p = Projector(spec.camera), places = spec.forms.flatMap(Self.corners).compactMap { p.project($0) }
+        let lo = places.reduce(places.first ?? V2(0, 0)) { simd_min($0, $1) }, hi = places.reduce(places.first ?? V2(p.aspect, 1)) { simd_max($0, $1) }
+        let shape = p.aspect < 1 ? 1 : 4.0 / 3, height = max((hi - lo).y / 0.7, (hi - lo).x / shape / 0.8).clamped(0.2, 0.8 * min(1, p.aspect / shape))
+        viewfinder = Viewfinder(centre: (lo + hi) / 2, height: height, aspect: shape).inside(p.aspect)
+    }
+
+    /// The scene as it goes on paper: cut to the viewfinder, or trimmed to a sheet around the forms.
+    public var framed: SceneSpec {
+        var s = spec
+        if let viewfinder {
+            s.camera = s.camera.cropped(to: viewfinder)
+            return s
+        }
+        s.camera.frame.offset = restingOffset
+        let p = Projector(s.camera), places = s.forms.compactMap { p.project($0.transform.position) }
+        if !places.isEmpty { s.camera = s.camera.trimmedToPaper(around: places.reduce(.zero, +) / Double(places.count)) }
+        return s
     }
 
     private func restore(_ s: SceneSpec) {

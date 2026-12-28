@@ -8,7 +8,7 @@ import SwiftUI
             StudioView()
                 .tint(Theme.sanguine)
         }
-        .modelContainer(for: PlateRecord.self)
+        .modelContainer(for: JournalSchema.models)
         .commands { LabCommands() }
         #if os(macOS)
         .defaultSize(width: 1280, height: 860)

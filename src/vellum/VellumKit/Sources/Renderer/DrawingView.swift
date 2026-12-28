@@ -71,6 +71,8 @@ extension DrawingView: NSViewRepresentable {
         guard !isSame(as: context.coordinator.shown) else { return }
         context.coordinator.shown = self
         view.needsDisplay = true
+        // AppKit can drop a display request made while it lays out, so draw at once as well.
+        view.draw()
     }
 }
 #else

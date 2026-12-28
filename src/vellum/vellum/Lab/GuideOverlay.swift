@@ -15,22 +15,6 @@ struct GuideOverlay: View {
     var showsConvergence = true
     var showsHandles = true
 
-    /// Vanishing points of the guided forms, numbered from left to right, the vertical one last.
-    static func named(_ guide: PerspectiveGuide) -> [(name: String, axis: Int, point: V2)] {
-        var level: [(Int, V2)] = [], upright: [(Int, V2)] = []
-        let horizon = guide.horizon
-        for f in guide.families {
-            guard let v = f.vanishing.point, !(level + upright).contains(where: { distance($0.1, v) < 0.01 }) else { continue }
-            var isLevel = false
-            if horizon.count > 1 {
-                let d = normalize(horizon[horizon.count - 1] - horizon[0])
-                isLevel = abs(cross2(v - horizon[0], d)) < 0.002 * max(1, distance(v, horizon[0]))
-            }
-            if isLevel { level.append((f.axis, v)) } else { upright.append((f.axis, v)) }
-        }
-        return (level.sorted { $0.1.x < $1.1.x } + upright).enumerated().map { ("VP \($0.offset + 1)", $0.element.0, $0.element.1) }
-    }
-
     var body: some View {
         Canvas { context, size in
             let bounds = CGRect(origin: .zero, size: size)
@@ -50,7 +34,7 @@ struct GuideOverlay: View {
                     for (a, b) in f.extensions { if let l = line(a, b) { context.stroke(l, with: .color(c.opacity(0.55)), lineWidth: 1) } }
                     for (a, b) in f.edges { if let l = line(a, b) { context.stroke(l, with: .color(c), lineWidth: 2) } }
                 }
-                for v in Self.named(guide) {
+                for v in guide.namedPoints {
                     let p = frame.view(v.point), c = Theme.axis(v.axis)
                     let label = Text(v.name).font(.caption.weight(.semibold)).foregroundStyle(c)
                     if bounds.insetBy(dx: 8, dy: 8).contains(p) {

@@ -19,6 +19,7 @@ struct LabPanel: View {
             case .forms: formControls
             case .light: LightPanel(model: model)
             case .study: studyControls
+            case .frame: EmptyView()
             }
         }
         .tint(Theme.sanguine)
@@ -89,7 +90,7 @@ struct LabPanel: View {
         if model.selection == nil {
             Text("Tap a form to see where its edges converge.").font(.footnote).foregroundStyle(.secondary)
         } else {
-            let found = GuideOverlay.named(guide)
+            let found = guide.namedPoints
             Text(found.isEmpty ? "All edges are parallel to the picture plane: nothing converges." : "\(found.count) vanishing point\(found.count == 1 ? "" : "s") for this form. Red follows its width, ochre its height, blue its depth.")
                 .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }

@@ -18,7 +18,8 @@ extension FormShape {
             profile += top > 1e-6 ? [ProfilePoint(top, h / 2, corner: true), ProfilePoint(0, h / 2)] : [ProfilePoint(0, h / 2)]
             m.addTurned(profile, detail)
 
-        case .lathe(let profile): m.addTurned(profile, detail)
+        case .lathe(let profile): m.addTurned(profile.rounded(steps: max(2, detail / 16)), detail)
+        case .prop(let kind): return kind.mesh
 
         case .bevelledBox(let s, let bevel):
             // A box with its twelve edges planed off by `b` along each face. Built corner by corner, because the
@@ -112,7 +113,7 @@ extension FormShape {
         case .ellipsoid(let r): r * 2
         case .cylinder(let r, let h): V3(2 * r, h, 2 * r)
         case .cone(let r, let top, let h): V3(2 * max(r, top), h, 2 * max(r, top))
-        case .lathe, .bentBox, .bentCylinder, .torus:
+        case .lathe, .bentBox, .bentCylinder, .torus, .prop:
             { let b = mesh(detail: 24).bounds; return (b.max - b.min).double }()
         }
     }
@@ -130,6 +131,7 @@ extension FormShape {
         case .bentCylinder: "Bent cylinder"
         case .torus: "Ring"
         case .lathe: "Turned form"
+        case .prop(let kind): kind.title
         }
     }
 }
@@ -219,11 +221,54 @@ extension Mesh {
     }
 }
 
+extension FormShape {
+    /// Place and direction along the centre line of a bent form, `t` from 0 at the foot to 1 at the top. Nil for straight forms.
+    public func centreLine(at t: Double) -> (place: V3, direction: V3)? {
+        let (length, degrees): (Double, Double)
+        switch self {
+        case .bentBox(let s, let d): (length, degrees) = (s.y, d)
+        case .bentCylinder(_, let h, let d): (length, degrees) = (h, d)
+        default: return nil
+        }
+        guard abs(degrees) > 0.1 else { return (V3(0, (t - 0.5) * length, 0), .yAxis) }
+        let radius = length / degrees.radians, a = (t - 0.5) * length / radius
+        return (V3(radius - radius * cos(a), radius * sin(a), 0), V3(sin(a), cos(a), 0))
+    }
+}
+
 extension FormSpec {
     public func localMesh(detail: Int = 96) -> Mesh { cuts.reduce(shape.mesh(detail: detail)) { $0.cut(by: $1) } }
 
     /// Moves the form so that its lowest point touches the ground.
     public mutating func restOnGround() {
         transform.position.y -= Double(localMesh(detail: 48).transformed(by: transform).bounds.min.y)
+    }
+}
+
+extension [ProfilePoint] {
+    /// Runs a smooth curve through the points between corners (centripetal Catmull-Rom, which never loops).
+    func rounded(steps: Int) -> [ProfilePoint] {
+        guard count > 2 else { return self }
+        func at(_ i: Int) -> V2 { V2(self[i].radius, self[i].height) }
+        /// The curve ends at corners and where it meets the axis.
+        func stops(_ i: Int) -> Bool { i == 0 || i == count - 1 || self[i].isCorner || self[i].radius == 0 }
+        var out = [self[0]]
+        for i in 0..<(count - 1) {
+            let b = at(i), c = at(i + 1)
+            let isFlat = self[i].radius == 0 || self[i + 1].radius == 0 || (stops(i) && stops(i + 1))
+            if !isFlat && simd.distance(b, c) > 1e-9 {
+                // Past an end, carry on in a straight line.
+                let a = stops(i) ? b * 2 - c : at(i - 1), d = stops(i + 1) ? c * 2 - b : at(i + 2)
+                let t1 = simd.distance(a, b).squareRoot(), t2 = t1 + simd.distance(b, c).squareRoot(), t3 = t2 + simd.distance(c, d).squareRoot()
+                for k in 1..<steps {
+                    let t = t1 + (t2 - t1) * Double(k) / Double(steps)
+                    let p = mix(a, b, t: t / t1), q = mix(b, c, t: (t - t1) / (t2 - t1)), r = mix(c, d, t: (t - t2) / (t3 - t2))
+                    let v = mix(mix(p, q, t: t / t2), mix(q, r, t: (t - t1) / (t3 - t1)), t: (t - t1) / (t2 - t1))
+                    out.append(ProfilePoint(Swift.max(v.x, 0), v.y))
+                }
+            }
+            out.append(self[i + 1])
+        }
+        return out
     }
 }

@@ -36,7 +36,7 @@ public enum CanvasEvent: Sendable {
 
 /// Turns pointer and touch input into changes of the camera or the selected form.
 public final class LabInteraction {
-    private enum Drag { case orbit, form(offset: V3, plane: Double), turn, uniformSize, handle(axis: Int, grabbed: Double), lamp(id: Int, depth: Double) }
+    private enum Drag { case orbit, form(offset: V3, plane: Double), turn, uniformSize, handle(axis: Int, grabbed: Double), lamp(id: Int, depth: Double), finder(offset: V2), finderCorner(opposite: V2) }
     private var drag: Drag?
     private let model: LabModel
     public var frame = PlateFrame(rect: .zero)
@@ -44,6 +44,9 @@ public final class LabInteraction {
     public var showsLamps = false
     /// The selected form's handles can be picked up while they are shown.
     public var showsHandles = true
+
+    /// The viewfinder can be moved while it is shown for editing.
+    public var showsFinder = false
 
     public init(_ model: LabModel) { self.model = model }
 
@@ -100,6 +103,9 @@ public final class LabInteraction {
             model.endEditing()
         case .panBegan, .pinchBegan: model.beginEditing()
         case .panned(let d): model.edit { $0.camera.pan(V2(d.width, d.height) / self.frame.rect.height) }
+        case .pinched(let factor) where showsFinder && model.viewfinder != nil:
+            model.viewfinder?.height *= factor
+            model.viewfinder = model.viewfinder?.inside(model.spec.camera.frame.aspect)
         case .pinched(let factor): model.edit { $0.camera.dolly(1 / factor) }
         case .panEnded, .pinchEnded: model.endEditing()
         }
@@ -107,6 +113,13 @@ public final class LabInteraction {
 
     private func begin(_ p: V2, touch: CGPoint) {
         model.beginEditing()
+        if showsFinder, let v = model.viewfinder {
+            for (x, y) in [(-1.0, -1.0), (1, -1), (-1, 1), (1, 1)] {
+                let corner = v.centre + v.size / 2 * V2(x, y), at = frame.view(corner)
+                if hypot(at.x - touch.x, at.y - touch.y) < 28 { drag = .finderCorner(opposite: v.centre - v.size / 2 * V2(x, y)); return }
+            }
+            if p.x > v.low.x, p.x < v.high.x, p.y > v.low.y, p.y < v.high.y { drag = .finder(offset: v.centre - p); return }
+        }
         if showsLamps, let near = Self.lamps(model.spec).min(by: { distance($0.place, p) < distance($1.place, p) }),
            hypot(frame.view(near.place).x - touch.x, frame.view(near.place).y - touch.y) < 26,
            case .lamp(let at, _, _) = model.spec[light: near.id]?.kind {
@@ -138,6 +151,20 @@ public final class LabInteraction {
 
     private func move(_ p: V2, delta: V2) {
         guard let drag else { return }
+        let picture = model.spec.camera.frame.aspect
+        if case .finder(let offset) = drag {
+            model.viewfinder?.centre = p + offset
+            model.viewfinder = model.viewfinder?.inside(picture)
+            return
+        }
+        if case .finderCorner(let fixed) = drag, let v = model.viewfinder {
+            // Keeps its shape and the opposite corner, and stops at the edge of the picture.
+            let d = p - fixed, sign = V2(d.x < 0 ? -1 : 1, d.y < 0 ? -1 : 1)
+            let room = min((sign.x < 0 ? fixed.x : picture - fixed.x) / v.aspect, sign.y < 0 ? fixed.y : 1 - fixed.y)
+            let h = max(abs(d.x) / v.aspect, abs(d.y)).clamped(0.12, max(room, 0.12))
+            model.viewfinder = Viewfinder(centre: fixed + V2(v.aspect, 1) * h / 2 * sign, height: h, aspect: v.aspect)
+            return
+        }
         if case .orbit = drag {
             model.edit { $0.camera.orbit(yaw: -delta.x * 2.6, pitch: delta.y * 2.6) }
             return
@@ -155,7 +182,7 @@ public final class LabInteraction {
         }
         guard let id = model.selection, var f = model.selectedForm else { return }
         switch drag {
-        case .orbit, .lamp: return
+        case .orbit, .lamp, .finder, .finderCorner: return
         case .form(let offset, let plane):
             guard let g = ground(p, height: plane) else { return }
             f.transform.position = g + offset

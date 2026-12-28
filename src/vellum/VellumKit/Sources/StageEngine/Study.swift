@@ -60,7 +60,7 @@ public struct Study: Sendable {
 
 extension LineDrawing {
     /// Slices that describe how a form turns: around its axis, and for flat-sided forms parallel to its faces.
-    public func crossContours(of form: FormSpec) -> [Stroke] {
+    public func crossContours(of form: FormSpec, most: Int = 9) -> [Stroke] {
         let size = form.shape.size
         func slices(_ axis: Int, _ count: Int) -> [TracedLine] {
             (1...count).flatMap { k in
@@ -69,8 +69,26 @@ extension LineDrawing {
                 return extractor.slice(formID: form.id, normal: form.transform.axes[axis], through: form.transform.point(at))
             }
         }
+        if form.shape.centreLine(at: 0) != nil {
+            // Slices square to the centre line, and the two curves that run along it.
+            let rings = (1...7).flatMap { k -> [TracedLine] in
+                guard let c = form.shape.centreLine(at: Double(k) / 8) else { return [] }
+                return extractor.slice(formID: form.id, normal: form.transform.direction(c.direction), through: form.transform.point(c.place))
+            }
+            return visible(rings + extractor.slice(formID: form.id, normal: form.transform.axes[2], through: form.transform.position))
+        }
+        if case .torus(let r, _, let degrees) = form.shape {
+            // A ring is sliced across its tube.
+            return visible((0..<16).filter { Double($0) * 22.5 < degrees }.flatMap { k -> [TracedLine] in
+                let a = (Double(k) * 22.5 - degrees / 2 + 11.25).radians, out = V3(cos(a), 0, -sin(a)), middle = form.transform.point(out * r)
+                return extractor.slice(formID: form.id, normal: form.transform.direction(V3(-sin(a), 0, -cos(a))), through: middle).filter { l in
+                    guard let m = scene.projector.project(middle), let p = l.points.first else { return true }
+                    return distance(m, p) < 0.6 * form.shape.size.x / scene.projector.worldHeight(atDepth: l.depth)
+                }
+            })
+        }
         // As many as keep the gaps about square.
-        let across = max(size.x, size.z), rings = Int((size.y / across * 5).rounded()).clamped(3, 9)
+        let across = max(size.x, size.z), rings = Int((size.y / across * 5).rounded()).clamped(min(3, most), most)
         let isTurned = switch form.shape { case .sphere, .ellipsoid, .cylinder, .cone, .torus, .lathe, .bentCylinder: true; default: false }
         let found = slices(1, rings) + (isTurned ? slices(0, 1) + slices(2, 1) : slices(0, 3) + slices(2, 3))
         return visible(found)

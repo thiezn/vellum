@@ -1,3 +1,4 @@
+import Exercises
 import Interaction
 import Journal
 import Renderer
@@ -10,13 +11,14 @@ import simd
 /// A lab: a live scene that fills the window, with glass controls on top.
 struct LabView: View {
     enum Panel: String, CaseIterable, Identifiable {
-        case view, lens, guides, forms, light, study
+        case view, lens, guides, forms, light, study, frame
         var id: Self { self }
         var title: String { rawValue.capitalized }
-        var symbol: String { switch self { case .view: "cube"; case .lens: "camera.aperture"; case .guides: "point.topleft.down.to.point.bottomright.curvepath"; case .forms: "square.on.circle"; case .light: "lightbulb"; case .study: "circle.lefthalf.filled" } }
+        var symbol: String { switch self { case .view: "cube"; case .lens: "camera.aperture"; case .guides: "point.topleft.down.to.point.bottomright.curvepath"; case .forms: "square.on.circle"; case .light: "lightbulb"; case .study: "circle.lefthalf.filled"; case .frame: "crop" } }
     }
 
-    let title: String
+    let starter: LabStarter
+    private var title: String { starter.title }
     @State private var model: LabModel
     @State private var interaction: LabInteraction
     @State private var panel: Panel?
@@ -25,15 +27,22 @@ struct LabView: View {
     @State private var isFramed = false
     @State private var frozen: PlateRecord?
     @State private var problem: String?
+    @State private var isNaming = false
+    @State private var name = ""
+    @State private var note: String?
     @Environment(\.modelContext) private var context
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(title: String, scene: SceneSpec, panel: Panel? = nil, stepsBack: Bool = false, setUp: (LabModel) -> Void = { _ in }) {
-        self.title = title
-        let m = LabModel(scene)
-        m.stepsBack = stepsBack
-        setUp(m)
+    init(starter: LabStarter, panel: Panel? = nil) {
+        self.starter = starter
+        let m = LabModel(starter.scene)
+        m.show(starter.overlays)
+        var panel = panel
+        #if DEBUG
+        Self.prepare(m)
+        panel = UserDefaults.standard.string(forKey: "panel").flatMap(Panel.init) ?? panel
+        #endif
         _model = State(initialValue: m)
         _interaction = State(initialValue: LabInteraction(m))
         _panel = State(initialValue: panel)
@@ -44,7 +53,7 @@ struct LabView: View {
     var body: some View {
         let guide = PerspectiveGuide(model.spec, forms: guided)
         let aspect = model.spec.camera.frame.aspect
-        let isLighting = panel == .light, showsHandles = panel != .light && panel != .study
+        let isLighting = panel == .light, isFraming = panel == .frame, showsHandles = ![.light, .study, .frame].contains(panel)
         // Stepping back also brings lamps outside the picture into reach.
         let lamps = isLighting ? LabInteraction.lamps(model.spec).flatMap { [$0.place, $0.foot].compactMap(\.self) }.filter { distance($0, V2(aspect / 2, 0.5)) < 4 } : []
         let far = model.stepsBack ? guide.points(within: 7, of: V2(aspect / 2, 0.5)) + lamps : []
@@ -57,7 +66,8 @@ struct LabView: View {
                     picture(frame)
                     if !model.study.hidden.isEmpty { StrokeCanvas(strokes: model.study.hidden, frame: frame) }
                     StudyOverlay(study: model.study, spec: model.spec, selectedLight: model.selectedLight, showsLamps: isLighting, frame: frame)
-                    GuideOverlay(spec: model.spec, selection: model.selection, tool: model.tool, frame: frame, guide: guide, showsHorizon: model.showsHorizon, showsConvergence: model.showsConvergence, showsHandles: showsHandles)
+                    GuideOverlay(spec: model.spec, selection: model.selection, tool: model.tool, frame: frame, guide: guide, showsHorizon: model.showsHorizon && !isFraming, showsConvergence: model.showsConvergence && !isFraming, showsHandles: showsHandles)
+                    if let v = model.viewfinder { FinderOverlay(finder: v, frame: frame, showsThirds: model.showsThirds, showsDiagonals: model.showsDiagonals, isEditing: isFraming) }
                 }
             }
         }
@@ -67,6 +77,7 @@ struct LabView: View {
                 interaction.frame = frame
                 interaction.showsLamps = isLighting
                 interaction.showsHandles = showsHandles
+                interaction.showsFinder = isFraming
                 interaction.handle(event)
             }
             .accessibilityElement()
@@ -74,16 +85,23 @@ struct LabView: View {
             .accessibilityValue(summary(guide))
             .accessibilityAdjustableAction { model.edit { [d = $0] s in s.camera.orbit(yaw: d == .increment ? 0.2 : -0.2, pitch: 0) } }
         }
-        .overlay { if !model.study.zones.isEmpty { ZoneLabels(marks: model.study.zones, frame: frame, free: freeArea) } }
+        .overlay { if !model.study.zones.isEmpty { CalloutLabels(callouts: model.study.zones.map(\.callout), frame: frame, free: freeArea) } }
         // The picture is on paper and stays light, and so do the marks on it.
         .environment(\.colorScheme, .light)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             canvas = size
             guard size.height > 8 else { return }
-            model.setView(aspect: size.width / size.height, shift: shift)
-            if !isFramed { isFramed = true; model.frameIfCropped() }
+            model.setView(aspect: size.width / size.height)
+            if !isFramed {
+                isFramed = true
+                model.frameIfCropped()
+            }
+            model.setView(aspect: size.width / size.height, shift: model.reachable(shift))
+            #if DEBUG
+            if panel == .frame { model.placeViewfinder() }
+            #endif
         }
-        .task(id: shift) { await slide(to: shift) }
+        .task(id: shift) { await slide(to: model.reachable(shift)) }
         .ignoresSafeArea()
         .overlay(alignment: width == .compact ? .bottom : .bottomTrailing) { controls(guide) }
         .navigationTitle(title)
@@ -95,12 +113,25 @@ struct LabView: View {
         #if DEBUG
         // Screenshots of the whole path from lab to plate: -freeze YES
         .task {
-            guard UserDefaults.standard.bool(forKey: "freeze") else { return }
+            let d = UserDefaults.standard
+            guard d.bool(forKey: "freeze") || d.bool(forKey: "keep") else { return }
             try? await Task.sleep(for: .seconds(1))
-            if !Task.isCancelled { freeze() }
+            guard !Task.isCancelled else { return }
+            if d.bool(forKey: "freeze") { freeze(); return }
+            // -keep YES: two versions and an own drill, as if made by hand.
+            keepVersion()
+            model.edit { $0.camera.orbit(yaw: 0.5, pitch: -0.12) }
+            keepVersion()
+            keepAsDrill()
         }
         #endif
         .navigationDestination(item: $frozen) { PlateView(record: $0) }
+        .alert("Keep as my drill", isPresented: $isNaming) {
+            TextField("Name", text: $name)
+            Button("Cancel", role: .cancel) {}
+            Button("Keep") { keepAsDrill() }
+        } message: { Text("You get the same steps as in the drill it came from, for the scene as it is now.") }
+        .alert(note ?? "", isPresented: Binding { note != nil } set: { if !$0 { note = nil } }) {}
         .alert("The scene cannot be shown", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {} message: { Text(problem ?? "") }
     }
 
@@ -128,7 +159,7 @@ struct LabView: View {
     /// Slides the picture out from under a panel that opens.
     private func slide(to goal: V2) async {
         guard canvas.height > 8 else { return }
-        let aspect = canvas.width / canvas.height, start = model.spec.camera.frame.offset
+        let aspect = canvas.width / canvas.height, start = model.shift
         if !reduceMotion {
             for k in 1..<16 {
                 let t = Double(k) / 16, ease = t * t * (3 - 2 * t)
@@ -165,13 +196,19 @@ struct LabView: View {
             Button("Freeze", systemImage: "pencil.and.outline") { freeze() }
                 .help("Keep this view as a reference plate to draw from")
         }
+        ToolbarItem {
+            Button("Keep as my drill", systemImage: "square.and.arrow.down") { name = "\(title), my version"; isNaming = true }
+                .help("Keep this scene as your own drill, with its steps")
+        }
     }
 
     @ViewBuilder private func controls(_ guide: PerspectiveGuide) -> some View {
         GlassEffectContainer(spacing: 12) {
             VStack(alignment: width == .compact ? .center : .trailing, spacing: 12) {
                 if let panel {
-                    LabPanel(panel: panel, model: model, guide: guide)
+                    Group {
+                        if panel == .frame { FramePanel(model: model, group: group, keep: keepVersion) } else { LabPanel(panel: panel, model: model, guide: guide) }
+                    }
                         .padding(18)
                         .frame(maxWidth: 380)
                         .glassEffect(.regular, in: .rect(cornerRadius: 28))
@@ -184,7 +221,7 @@ struct LabView: View {
                                 Image(systemName: p.symbol).font(.title3).frame(height: 24)
                                 Text(p.title).font(.caption2)
                             }
-                            .frame(width: width == .compact ? 53 : 66, height: 50)
+                            .frame(width: width == .compact ? 47 : 66, height: 50)
                             .foregroundStyle(Theme.ink)
                             .fontWeight(panel == p ? .bold : .regular)
                             .background { if panel == p { Capsule().fill(Theme.sanguine.opacity(0.22)).padding(.vertical, -2) } }
@@ -203,12 +240,44 @@ struct LabView: View {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { controlsSize = $0 }
     }
 
+    /// Versions kept from the same start belong together.
+    private var group: String { "lab.\(starter.id)" }
+
+    private func keepVersion() {
+        do {
+            let scene = model.framed
+            context.insert(try PlateRecord(title: title, scene: scene, thumbnail: PlateThumbnail.image(scene, height: 480, showsGuide: false).flatMap(PlateThumbnail.encode), group: group))
+            try context.save()
+        } catch { problem = error.localizedDescription }
+    }
+
+    private func keepAsDrill() {
+        let title = name.trimmingCharacters(in: .whitespaces)
+        do {
+            context.insert(try OwnDrill(title: title.isEmpty ? "\(self.title), my version" : title, basedOn: starter.drillID ?? "form.objects.1", scene: model.framed))
+            try context.save()
+            note = "Kept under Your drills in the studio."
+        } catch { problem = error.localizedDescription }
+    }
+
+    #if DEBUG
+    /// Launch arguments for screenshots, such as -look lines -medium charcoal -show zones,rays -values 3 -day YES
+    private static func prepare(_ m: LabModel) {
+        let d = UserDefaults.standard
+        if let show = d.string(forKey: "show") { m.show(show.split(separator: ",").compactMap { Overlay(rawValue: $0 == "contours" ? "crossContours" : $0 == "rays" ? "light" : String($0)) }) }
+        if let l = d.string(forKey: "look").flatMap(LabModel.Look.init) { m.look = l }
+        if let x = Medium.all.first(where: { $0.id == d.string(forKey: "medium") }) { m.medium = x }
+        if d.integer(forKey: "select") > 0 { m.selection = d.integer(forKey: "select") }
+        if d.bool(forKey: "day") { m.setDaylight(true) }
+        if d.integer(forKey: "values") > 0 { m.valueSteps = d.integer(forKey: "values") }
+        m.stepsBack = d.bool(forKey: "back")
+        if d.bool(forKey: "plain") { m.showsHorizon = false; m.showsConvergence = false }
+    }
+    #endif
+
     private func freeze() {
         do {
-            var scene = model.spec
-            scene.camera.frame.offset = .zero
-            let p = Projector(scene.camera), places = scene.forms.compactMap { p.project($0.transform.position) }
-            if !places.isEmpty { scene.camera = scene.camera.trimmedToPaper(around: places.reduce(.zero, +) / Double(places.count)) }
+            let scene = model.framed
             let picture = PlateThumbnail.image(scene, height: 480)
             let record = try PlateRecord(title: "\(title), \(Int(scene.camera.focalLength)) mm", scene: scene, thumbnail: picture.flatMap(PlateThumbnail.encode))
             context.insert(record)
@@ -256,7 +325,7 @@ struct LabCommands: Commands {
 }
 
 #Preview("Lab") {
-    NavigationStack { LabView(title: "On its corner", scene: LabStarter.all[1].scene, panel: .view) }
+    NavigationStack { LabView(starter: LabStarter.all[1], panel: .view) }
         .frame(minWidth: 1100, minHeight: 760)
-        .modelContainer(for: PlateRecord.self, inMemory: true)
+        .modelContainer(for: JournalSchema.models, inMemory: true)
 }

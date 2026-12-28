@@ -1,0 +1,48 @@
+import Exercises
+import Foundation
+import SceneCore
+import StageEngine
+import Testing
+import simd
+
+struct CourseTests {
+    @Test func everyTopicIsComplete() {
+        #expect(Course.topics.count == 4)
+        for t in Course.topics {
+            #expect(t.concepts.count >= 6, "\(t.id)")
+            for c in t.concepts {
+                #expect(c.drills.map(\.level) == [1, 2, 3], "\(c.id)")
+                #expect(c.lookFor.count >= 3 && c.mistakes.count >= 3, "\(c.id)")
+                #expect(c.drills.allSatisfy { !$0.goal.isEmpty && !$0.task.isEmpty && !$0.stages.isEmpty && $0.count > 0 && $0.minutes > 0 }, "\(c.id)")
+            }
+        }
+        #expect(Set(Course.drills.map(\.id)).count == Course.drills.count)
+    }
+
+    /// Prerequisites exist and never form a circle, so that there is always something to begin with.
+    @Test func prerequisitesLeadSomewhere() {
+        func depth(_ id: String, _ path: [String]) -> Int? {
+            guard let c = Course.concept(id), !path.contains(id) else { return nil }
+            var most = 0
+            for n in c.needs { guard let d = depth(n, path + [id]) else { return nil }; most = max(most, d + 1) }
+            return most
+        }
+        for c in Course.concepts { #expect(depth(c.id, []) != nil, "\(c.id)") }
+    }
+
+    @Test(arguments: Course.drills) func variationsStayWithinTheLimits(_ d: Drill) {
+        for seed in UInt64(1)...6 {
+            let s = Generator.scene(d, seed: seed), c = Check(s, d)
+            #expect(c.problems.isEmpty, "\(d.id) seed \(seed): \(c.problems) \(c.cost)")
+            #expect(d.limits.focal.contains(s.camera.focalLength.rounded()) || d.limits.focal.lowerBound.rounded() == s.camera.focalLength)
+        }
+    }
+
+    @Test(arguments: Course.drills) func seedsAreReproducibleAndVaried(_ d: Drill) throws {
+        let a = Generator.scene(d, seed: 7), b = Generator.scene(d, seed: 7), other = Generator.scene(d, seed: 8)
+        #expect(a == b)
+        #expect(a != other)
+        let copy = try JSONDecoder().decode(SceneSpec.self, from: JSONEncoder().encode(a))
+        #expect(copy == a)
+    }
+}

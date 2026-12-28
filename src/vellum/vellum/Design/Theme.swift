@@ -4,6 +4,8 @@ import SwiftUI
 enum Theme {
     static let paper = Color("Paper")
     static let ink = Color("Ink")
+    /// A sheet lying on the paper-coloured background.
+    static let card = Color("Ink").opacity(0.035)
     static let sanguine = Color("Sanguine")
     static let ochre = Color("Ochre")
     static let bluePencil = Color("BluePencil")
@@ -14,6 +16,7 @@ enum Theme {
 
 extension Font {
     static let studioTitle = Font.system(.largeTitle, design: .serif, weight: .semibold)
+    static let studioSection = Font.system(.title2, design: .serif, weight: .semibold)
     static let cardTitle = Font.system(.title3, design: .serif, weight: .semibold)
 }
 
